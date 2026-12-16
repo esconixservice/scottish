@@ -1,0 +1,23 @@
+{
+  "name": "district-viii",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "postinstall": "npm run build -w @district-viii/shared",
+    "dev": "npm run build -w @district-viii/shared && concurrently -k -n shared,web -c gray,magenta \"npm run dev -w @district-viii/shared\" \"npm run dev -w @district-viii/web\"",
+    "build": "npm run build -w @district-viii/web",
+    "start": "npm run start -w @district-viii/web",
+    "lint": "npm run lint -w @district-viii/shared && npm run lint -w @district-viii/web",
+    "test": "npm run test -w @district-viii/web",
+    "seed": "npm run seed -w @district-viii/web"
+  },
+  "engines": {
+    "node": ">=20.9"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5"
+  }
+}
