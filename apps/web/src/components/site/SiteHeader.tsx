@@ -19,16 +19,15 @@ const dropIn = (delay: number) => ({
 /**
  * One row: the logo on the left and the
  * "My Bookings" pill on the right. No navbar. Transparent over the hall photo
- * on the home page, a dark bar on the other pages.
+ * on every page; it scrolls away with the page rather than covering content.
  */
 export function SiteHeader() {
   const pathname = usePathname();
-  const onHome = pathname === "/";
   const onMyBookings = pathname.startsWith("/my-bookings");
 
   return (
     <header
-      className={`z-40 shrink-0 pt-[var(--safe-top)] ${onHome ? "relative" : "sticky top-0 border-b border-text/8 bg-ink/85 backdrop-blur-xl"}`}
+      className="relative z-40 shrink-0 pt-[var(--safe-top)]"
     >
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 md:px-6 md:py-4">
         <MotionLink {...dropIn(0)} href="/" aria-label="Scottish Club home" className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-yellow">

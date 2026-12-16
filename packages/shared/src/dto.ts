@@ -42,6 +42,27 @@ export interface UnitAvailabilitySummary {
 
 export type UnitsSummaryDto = Record<UnitType, UnitAvailabilitySummary>;
 
+// ---------- Games (the /book picker) ----------
+
+/**
+ * One game type as the "What are you playing?" page shows it. The slug is the
+ * game type itself (/book/snooker), so it is unique by construction.
+ */
+export interface GameDto {
+  slug: UnitType;
+  name: string;
+  /** "table" or "station". */
+  unitNoun: string;
+  /** Rupees per hour, or null when the admin hasn't set a rate. */
+  ratePerHour: number | null;
+  /** Admin-chosen card photo (https URL or /path), or empty for the built-in look. */
+  imageUrl: string;
+  /** Active units of this type (including ones under maintenance). */
+  unitCount: number;
+  /** Units free right now. */
+  freeNowCount: number;
+}
+
 // ---------- Availability ----------
 
 export interface SlotDto {
@@ -217,6 +238,9 @@ export interface OperatingHours {
 /** Hourly rate per game, in rupees. Null until the admin sets it. */
 export type HourlyRates = Record<UnitType, number | null>;
 
+/** Card photo per game for the /book picker: an https URL or /path, empty for the built-in look. */
+export type GameImages = Record<UnitType, string>;
+
 export interface ContactDetails {
   address: string;
   /** 10-digit Indian mobile, or empty. */
@@ -237,6 +261,7 @@ export interface SettingsDto extends OperatingHours {
   arenaName: string;
   bookingWindowDays: number;
   hourlyRates: HourlyRates;
+  gameImages: GameImages;
   /** Admin toggle. On: customers pay with Razorpay and bookings confirm automatically. */
   onlinePaymentEnabled: boolean;
   contact: ContactDetails;
@@ -264,6 +289,7 @@ export interface UpdateSettingsInput {
   closeHour?: number;
   bookingWindowDays?: number;
   hourlyRates?: Partial<HourlyRates>;
+  gameImages?: Partial<GameImages>;
   onlinePaymentEnabled?: boolean;
   contact?: Partial<ContactDetails>;
   membershipSubtitle?: string;

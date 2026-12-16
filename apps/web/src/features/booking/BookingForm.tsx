@@ -155,7 +155,8 @@ export function BookingForm({ selection, profile, ratePerHour, payOnline, onDone
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className="space-y-4">
       <div className="rounded-card-sm border border-felt/40 bg-felt-card p-4">
-        <dl className="grid grid-cols-3 gap-3">
+        {/* The time ("10:30 PM – 11:30 PM") always shows in full; table and day share what's left. */}
+        <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-3">
           {[
             ["Table", selection.unitName],
             ["Day", selection.dateLabel],
@@ -163,7 +164,7 @@ export function BookingForm({ selection, profile, ratePerHour, payOnline, onDone
           ].map(([term, value]) => (
             <div key={term} className="min-w-0">
               <dt className="text-[10px] font-bold tracking-[0.18em] text-text/70 uppercase">{term}</dt>
-              <dd className="mt-1 truncate text-sm font-bold text-text">{value}</dd>
+              <dd className={`mt-1 text-sm font-bold text-text ${term === "Time" ? "whitespace-nowrap" : "truncate"}`}>{value}</dd>
             </div>
           ))}
         </dl>

@@ -22,7 +22,7 @@ import {
 /**
  * A pool table built from plain geometry (no model files): green baize with
  * pocket cut-outs, cushions with angled jaws, a polished wood rail frame, six
- * pockets with dark liners and brass rims, and pearl diamond sights.
+ * pockets with dark liners and brass rims, and brass diamond sights.
  * Dimensions come from table-geometry.ts (units: ball diameters).
  */
 
@@ -63,7 +63,7 @@ function makeFeltTexture(colors: ThemeColors, compact: boolean): THREE.CanvasTex
     for (let x = 0; x < width; x += 1) {
       const index = (y * width + x) * 4;
       // Grain plus a faint diagonal twill, like woven wool.
-      const jitter = (Math.random() - 0.5) * 16 + (((x + y) & 3) === 0 ? 3 : 0);
+      const jitter = (Math.random() - 0.5) * 8 + (((x + y) & 3) === 0 ? 3 : 0);
       data[index] = Math.max(0, Math.min(255, data[index]! + jitter));
       data[index + 1] = Math.max(0, Math.min(255, data[index + 1]! + jitter));
       data[index + 2] = Math.max(0, Math.min(255, data[index + 2]! + jitter));
@@ -79,8 +79,8 @@ function makeFeltTexture(colors: ThemeColors, compact: boolean): THREE.CanvasTex
   return texture;
 }
 
-/** Small tiling grain (near white), multiplied by a material colour: cushion cloth. */
-function makeGrainTexture(): THREE.CanvasTexture {
+/** Small tiling grain (near white): multiplied by a material colour for the cushion cloth, and the felt's fine weave as a bump map. */
+function makeGrainTexture(repeat = 3): THREE.CanvasTexture {
   const size = 128;
   const canvas = document.createElement("canvas");
   canvas.width = size;
@@ -99,7 +99,7 @@ function makeGrainTexture(): THREE.CanvasTexture {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(3, 3);
+  texture.repeat.set(repeat, repeat);
   return texture;
 }
 
@@ -208,7 +208,8 @@ export function BilliardTable({ colors, compact }: { colors: ThemeColors; compac
   }, []);
 
   const textures = useMemo(
-    () => ({ felt: makeFeltTexture(colors, compact), grain: makeGrainTexture(), wood: makeWoodTexture(colors) }),
+    // The weave tiles about once per ball, so it stays fine where the cloth is close to the camera.
+    () => ({ felt: makeFeltTexture(colors, compact), grain: makeGrainTexture(), weave: makeGrainTexture(1.2), wood: makeWoodTexture(colors) }),
     [colors, compact],
   );
 
@@ -231,6 +232,7 @@ export function BilliardTable({ colors, compact }: { colors: ThemeColors; compac
     () => () => {
       textures.felt.dispose();
       textures.grain.dispose();
+      textures.weave.dispose();
       textures.wood.dispose();
     },
     [textures],
@@ -243,7 +245,7 @@ export function BilliardTable({ colors, compact }: { colors: ThemeColors; compac
     <group>
       {/* Felt bed, with the pockets cut out. */}
       <mesh geometry={geometry.bed} rotation-x={-Math.PI / 2} receiveShadow>
-        <meshPhysicalMaterial map={textures.felt} bumpMap={textures.felt} bumpScale={0.6} roughness={0.92} metalness={0} sheen={0.35} sheenRoughness={0.8} sheenColor={sheenColor} />
+        <meshPhysicalMaterial map={textures.felt} bumpMap={textures.weave} bumpScale={0.25} roughness={0.9} metalness={0} sheen={0.35} sheenRoughness={0.8} sheenColor={sheenColor} />
       </mesh>
 
       {/* Cushions: felt-covered, slightly darker, bevelled so the nose catches the lamp. */}
@@ -287,7 +289,7 @@ export function BilliardTable({ colors, compact }: { colors: ThemeColors; compac
             rotation={[-Math.PI / 2, 0, onLongRail ? 0 : Math.PI / 2]}
             scale={[0.55, 1, 1]}
           >
-            <meshPhysicalMaterial color={colors.pearl} roughness={0.25} clearcoat={1} clearcoatRoughness={0.1} />
+            <meshPhysicalMaterial color={colors.brass} metalness={0.85} roughness={0.25} clearcoat={1} clearcoatRoughness={0.1} />
           </mesh>
         );
       })}

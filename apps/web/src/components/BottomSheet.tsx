@@ -1,8 +1,8 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, type PanInfo, useDragControls } from "framer-motion";
 import { X } from "lucide-react";
-import { type ReactNode, useId, useRef } from "react";
+import { type PointerEvent, type ReactNode, useId, useRef } from "react";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 
 interface BottomSheetProps {
@@ -13,9 +13,15 @@ interface BottomSheetProps {
   children: ReactNode;
 }
 
+/** Dragged down this far (px), or flicked down this fast (px/s), the sheet closes. */
+const CLOSE_DISTANCE = 110;
+const CLOSE_VELOCITY = 600;
+
 /**
  * Modal sheet that springs up from the bottom on phones and centres on larger screens. Traps
- * focus, closes on Escape or backdrop tap, and restores focus on close.
+ * focus, closes on Escape or backdrop tap, and restores focus on close. On phones it also
+ * closes by tapping the grab bar at the top or dragging the top of the sheet down; the drag
+ * starts only from there, so the form inside still scrolls normally.
  */
 export function BottomSheet({ open, onClose, title, description, children }: BottomSheetProps) {
   return (
@@ -34,6 +40,22 @@ function SheetBody({ onClose, title, description, children }: Omit<BottomSheetPr
   const titleId = useId();
   const descriptionId = useId();
   useFocusTrap(panelRef, true, onClose);
+  const drag = useDragControls();
+  // A drag that ends on the grab bar also fires its click: ignore that one.
+  const dragged = useRef(false);
+
+  // Phones only: on larger screens the sheet is a centred dialog.
+  const startDrag = (event: PointerEvent) => {
+    if (window.matchMedia("(min-width: 768px)").matches) return;
+    drag.start(event);
+  };
+  const endDrag = (_: unknown, info: PanInfo) => {
+    if (info.offset.y > CLOSE_DISTANCE || info.velocity.y > CLOSE_VELOCITY) onClose();
+    window.setTimeout(() => (dragged.current = false), 0);
+  };
+  const tapBar = () => {
+    if (!dragged.current) onClose();
+  };
 
   return (
     <div className="fixed inset-0 z-[70] flex flex-col justify-end md:items-center md:justify-center md:p-8">
@@ -59,9 +81,25 @@ function SheetBody({ onClose, title, description, children }: Omit<BottomSheetPr
         animate={{ y: 0 }}
         exit={{ y: "100%" }}
         transition={{ type: "spring", stiffness: 380, damping: 36 }}
+        drag="y"
+        dragControls={drag}
+        dragListener={false}
+        dragConstraints={{ top: 0, bottom: 0 }}
+        dragElastic={{ top: 0, bottom: 0.9 }}
+        onDragStart={() => (dragged.current = true)}
+        onDragEnd={endDrag}
       >
-        <span aria-hidden className="mx-auto mb-4 block h-1 w-10 rounded-full bg-text/20 md:hidden" />
-        <div className="mb-4 flex items-start justify-between gap-4">
+        {/* Grab bar: tap to close, or drag down. */}
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={tapBar}
+          onPointerDown={startDrag}
+          className="-mx-5 -mt-3 mb-1 flex h-8 w-[calc(100%+2.5rem)] cursor-grab touch-none items-center justify-center outline-none active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-felt-bright md:hidden"
+        >
+          <span aria-hidden className="block h-1.5 w-12 rounded-full bg-text/30" />
+        </button>
+        <div className="mb-4 flex touch-none items-start justify-between gap-4 md:touch-auto" onPointerDown={startDrag}>
           <div>
             <h2 id={titleId} className="font-display text-2xl leading-tight font-semibold text-text">
               {title}

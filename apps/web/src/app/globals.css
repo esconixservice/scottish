@@ -178,7 +178,6 @@
 
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 72px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -191,13 +190,6 @@ body {
   background-color: var(--black);
   color: var(--text);
   -webkit-tap-highlight-color: transparent;
-}
-
-/* While the intro is up, the page underneath loads but does not scroll. */
-html:has([data-intro-open]),
-html:has([data-intro-open]) body {
-  overflow: hidden;
-  overscroll-behavior: none;
 }
 
 /* Admin panel pages use the light theme. */
@@ -281,9 +273,14 @@ body:has([data-admin-root]) {
   background-image: linear-gradient(135deg, var(--gold) 0%, var(--gold-dark) 55%, var(--gold) 100%);
 }
 
-/* The home page is exactly one screen: no page scroll, no overscroll bounce. */
-html:has([data-fullscreen]),
-body:has([data-fullscreen]) {
+/*
+ * The home page is exactly one screen: no page scroll, no overscroll bounce.
+ * HomeScreen marks the site frame with data-home only while it is on screen
+ * (a layout effect, removed when it unmounts or Next.js hides it in the
+ * background), so the lock never reaches html/body or any other page.
+ */
+[data-site-frame][data-home] {
+  height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
 }

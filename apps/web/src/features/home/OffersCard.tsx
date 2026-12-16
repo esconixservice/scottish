@@ -45,30 +45,30 @@ export function OffersCard({ className = "" }: { className?: string }) {
       whileHover={{ y: -4 }}
       aria-labelledby="offers-title"
       aria-roledescription={count > 1 ? "carousel" : undefined}
-      className={`glass-card relative isolate flex min-h-0 overflow-hidden border border-felt shadow-[0_18px_40px_-20px_var(--black)] ${className}`}
+      className={`glass-card relative isolate flex min-h-0 flex-col overflow-hidden border border-felt shadow-[0_18px_40px_-20px_var(--black)] ${className}`}
       onPointerEnter={() => setPaused(true)}
       onPointerLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
     >
-      <h2 id="offers-title" className="sr-only">
-        Offers
-      </h2>
+      {/* Heading like the Membership card's: a small label and a display line, fixed while the offers rotate below. */}
+      <div className="shrink-0 px-[clamp(0.85rem,2.2vh,1.4rem)] pt-[clamp(0.85rem,2.2vh,1.4rem)]">
+        <h2 id="offers-title" className="text-[clamp(0.66rem,1.5vh,0.78rem)] font-bold tracking-[0.28em] text-text/75">
+          OFFERS
+        </h2>
+        <p className="mt-0.5 truncate font-display text-[clamp(1.1rem,min(3.1vh,5.4vw),1.7rem)] leading-tight font-semibold text-text">Deals running now</p>
+      </div>
       <span aria-hidden className="absolute -right-16 -bottom-16 -z-10 size-48 rounded-full bg-felt/55 blur-3xl" />
 
       {offers.isPending ? (
-        <div className="flex flex-1 flex-col justify-center gap-2 p-5" aria-label="Loading offers">
-          <span className="block h-4 w-24 rounded-full bg-text/10" />
+        <div className="flex flex-1 flex-col justify-center gap-2 px-5 pb-5" aria-label="Loading offers">
           <span className="block h-8 w-44 rounded-full bg-text/10" />
           <span className="block h-4 w-32 rounded-full bg-text/10" />
         </div>
       ) : offers.isError || !offer ? (
-        <div className="flex flex-1 items-center gap-4 p-[clamp(0.85rem,2.2vh,1.4rem)]">
+        <div className="flex min-h-0 flex-1 items-center gap-4 px-[clamp(0.85rem,2.2vh,1.4rem)] pt-[clamp(0.3rem,0.9vh,0.5rem)] pb-[clamp(0.85rem,2.2vh,1.4rem)]">
           <div className="min-w-0 flex-1">
-            <p className="text-[clamp(0.66rem,1.5vh,0.78rem)] font-bold tracking-[0.28em] text-text/75">OFFERS</p>
-            <p className="mt-1 font-display text-[clamp(1.1rem,3vh,1.6rem)] leading-tight font-semibold text-text">
-              {offers.isError ? "Couldn't load offers" : "New offers soon"}
-            </p>
+            <p className="text-[clamp(0.85rem,2vh,1rem)] font-semibold text-text">{offers.isError ? "Couldn't load offers" : "New offers soon"}</p>
             <p className="mt-1 text-[clamp(0.75rem,1.8vh,0.875rem)] text-text/70">Ask at the counter for today&apos;s deals.</p>
           </div>
           <BallCluster className="w-[34%] max-w-40" />
@@ -130,7 +130,7 @@ function OfferSlide({ offer }: { offer: PublicOfferDto }) {
   const when = [offer.timeText, offer.validTill ? `till ${formatShortDate(offer.validTill).replace(/^\w+ /, "")}` : ""].filter(Boolean).join(" · ");
 
   return (
-    <div className="flex min-h-0 w-full flex-1 items-stretch gap-3 p-[clamp(0.85rem,2.2vh,1.4rem)] pb-[clamp(1.6rem,3.6vh,2.1rem)]">
+    <div className="flex min-h-0 w-full flex-1 items-stretch gap-3 px-[clamp(0.85rem,2.2vh,1.4rem)] pt-[clamp(0.3rem,0.9vh,0.5rem)] pb-[clamp(1.6rem,3.6vh,2.1rem)]">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col justify-center">
         {offer.tag && (
           <span className="inline-flex max-w-full self-start truncate rounded-full border border-felt-bright/60 bg-felt/30 px-2.5 py-0.5 text-[clamp(0.6rem,1.4vh,0.7rem)] font-bold tracking-[0.16em] text-text uppercase">
@@ -142,7 +142,7 @@ function OfferSlide({ offer }: { offer: PublicOfferDto }) {
           {offer.valueLabel && <span className="font-display text-[clamp(1rem,min(3.2vh,5.4vw),1.7rem)] font-bold whitespace-nowrap text-text uppercase">{offer.valueLabel}</span>}
         </p>
         <p className="mt-[clamp(0.2rem,0.7vh,0.4rem)] truncate text-[clamp(0.72rem,1.8vh,0.875rem)] font-semibold text-text/90">{offer.title}</p>
-        <p className="truncate text-[clamp(0.68rem,1.6vh,0.8rem)] text-text/65">{games}</p>
+        <p className="truncate text-[clamp(0.68rem,1.6vh,0.8rem)] text-text/65 [@media(max-height:700px)]:hidden">{games}</p>
         {when && (
           <span className="mt-[clamp(0.35rem,1.1vh,0.7rem)] inline-flex max-w-full items-center gap-1.5 self-start rounded-[0.9rem] bg-yellow px-3 py-1 [text-shadow:none] text-[clamp(0.66rem,1.6vh,0.78rem)] leading-tight font-bold text-ink">
             <Clock aria-hidden className="size-3.5 shrink-0" />

@@ -29,6 +29,7 @@ function toDto(doc: Settings | null): SettingsDto {
     slotDurationHours: doc.slotDurationHours,
     bookingWindowDays: doc.bookingWindowDays,
     hourlyRates: Object.fromEntries(UNIT_TYPES.map((type) => [type, rates[type] ?? null])) as SettingsDto["hourlyRates"],
+    gameImages: Object.fromEntries(UNIT_TYPES.map((type) => [type, doc.gameImages?.[type] ?? ""])) as SettingsDto["gameImages"],
     onlinePaymentEnabled: doc.onlinePaymentEnabled ?? false,
     membershipSubtitle: doc.membershipSubtitle || DEFAULT_SETTINGS.membershipSubtitle,
     contact: {
@@ -93,11 +94,11 @@ export async function updateSettings(input: UpdateSettingsInput): Promise<AdminS
     throw badRequest("Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to the server environment before turning on online payment");
   }
 
-  // Dotted paths so a partial rates or contact update leaves the other fields alone.
+  // Dotted paths so a partial rates, images or contact update leaves the other fields alone.
   const set: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input)) {
     if (value === undefined) continue;
-    if (key === "hourlyRates" || key === "contact") {
+    if (key === "hourlyRates" || key === "gameImages" || key === "contact") {
       for (const [field, fieldValue] of Object.entries(value as Record<string, unknown>)) {
         if (fieldValue !== undefined) set[`${key}.${field}`] = fieldValue;
       }

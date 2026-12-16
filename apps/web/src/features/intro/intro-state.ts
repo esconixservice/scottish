@@ -4,12 +4,14 @@ import { useSyncExternalStore } from "react";
 
 /**
  * Whether the intro is out of the way, so the home page can play its
- * entrance animation where people see it rather than under the intro.
- * True once the intro starts leaving; reset each time the intro mounts.
+ * entrance where people see it rather than under the intro.
+ *
+ * Module state: it lives as long as the page does. The intro plays only when
+ * this page load started on the home page (opening the site, a manual
+ * refresh); once it has left, this stays true, so coming back to the home
+ * page through the site's links (the logo, Back) skips it.
  */
 let done = false;
-/** Bumped each time a finished intro is started over, to remount it fresh. */
-let visit = 0;
 const listeners = new Set<() => void>();
 
 export function markIntroDone(): void {
@@ -18,11 +20,24 @@ export function markIntroDone(): void {
   listeners.forEach((listener) => listener());
 }
 
-export function resetIntro(): void {
-  if (!done) return;
-  done = false;
-  visit += 1;
-  listeners.forEach((listener) => listener());
+/** True once the intro has played (or been skipped) in this page load. */
+export function isIntroDone(): boolean {
+  return done;
+}
+
+/**
+ * Whether the browser loaded (or reloaded) the home page itself, rather than
+ * another page and then followed a link home. The navigation entry keeps the
+ * URL the document was loaded with; in-app navigation doesn't change it.
+ */
+export function pageLoadedOnHome(): boolean {
+  const entry = performance.getEntriesByType("navigation")[0];
+  if (!entry) return true;
+  try {
+    return new URL(entry.name).pathname === "/";
+  } catch {
+    return true;
+  }
 }
 
 function subscribe(listener: () => void): () => void {
@@ -30,14 +45,6 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-function getSnapshot(): boolean {
-  return done;
-}
-
 export function useIntroDone(): boolean {
-  return useSyncExternalStore(subscribe, getSnapshot, () => false);
-}
-
-export function useIntroVisit(): number {
-  return useSyncExternalStore(subscribe, () => visit, () => 0);
+  return useSyncExternalStore(subscribe, () => done, () => false);
 }

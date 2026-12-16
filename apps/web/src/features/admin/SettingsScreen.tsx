@@ -4,6 +4,7 @@ import {
   type AdminSettingsDto,
   bookingPrice,
   type ContactDetails,
+  type GameImages,
   formatHour,
   formatInr,
   type HourlyRates,
@@ -17,6 +18,7 @@ import { AlertTriangle, CheckCircle2, Copy, CreditCard, Loader2, WifiOff } from 
 import { type FormEvent, type ReactNode, useState, useSyncExternalStore } from "react";
 import { useToast } from "@/components/admin/Toaster";
 import { AdminButton, AdminCard, EmptyState, Field, PageHeader, SelectField, Skeleton, Switch } from "@/components/admin/ui";
+import { ImageInput } from "@/features/admin/content/ImageInput";
 import { adminApi, adminKeys } from "@/lib/admin-api";
 import { errorMessage } from "@/lib/api-error";
 
@@ -48,6 +50,7 @@ export function SettingsScreen() {
         <div className="grid gap-4 xl:grid-cols-2">
           <PaymentsCard settings={settings.data} />
           <RatesCard key={JSON.stringify(settings.data.hourlyRates)} settings={settings.data} />
+          <GameCardsCard key={JSON.stringify(settings.data.gameImages)} images={settings.data.gameImages} />
           <HoursCard settings={settings.data} />
           <ContactCard key={JSON.stringify(settings.data.contact)} contact={settings.data.contact} />
         </div>
@@ -207,6 +210,55 @@ function RatesCard({ settings }: { settings: AdminSettingsDto }) {
           <AdminButton type="submit" disabled={!dirty || invalid.length > 0 || save.isPending}>
             {save.isPending && <Loader2 aria-hidden className="size-4 animate-spin" />}
             Save rates
+          </AdminButton>
+        </div>
+      </form>
+    </AdminCard>
+  );
+}
+
+// ---------- Game cards ----------
+
+const IMAGE_PATTERN = /^(https:\/\/|\/)/;
+
+/** Photos on the website's "What are you playing?" cards. Empty keeps the built-in photo. */
+function GameCardsCard({ images }: { images: GameImages }) {
+  const save = useSaveSettings("Game cards saved");
+  const [draft, setDraft] = useState<GameImages>(images);
+  const dirty = UNIT_TYPES.some((type) => draft[type] !== images[type]);
+  const invalid = UNIT_TYPES.some((type) => draft[type] !== "" && !IMAGE_PATTERN.test(draft[type]));
+
+  return (
+    <AdminCard>
+      <CardTitle
+        title="Game cards"
+        subtitle="Photos on the booking page's game cards (/book). Leave empty for the built-in look. Wide photos work best. A game shows only while it has active tables or stations."
+      />
+      <form
+        noValidate
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (dirty && !invalid) save.mutate({ gameImages: draft });
+        }}
+      >
+        <div className="grid gap-4 sm:grid-cols-3">
+          {UNIT_TYPES.map((type) => (
+            <ImageInput
+              key={type}
+              label={`${UNIT_TYPE_LABELS[type]} card`}
+              value={{ imageUrl: draft[type] }}
+              onChange={(next) => setDraft((current) => ({ ...current, [type]: next.imageUrl }))}
+            />
+          ))}
+        </div>
+        <div className="flex justify-end gap-2">
+          <AdminButton variant="ghost" disabled={!dirty} onClick={() => setDraft(images)}>
+            Reset
+          </AdminButton>
+          <AdminButton type="submit" disabled={!dirty || invalid || save.isPending}>
+            {save.isPending && <Loader2 aria-hidden className="size-4 animate-spin" />}
+            Save game cards
           </AdminButton>
         </div>
       </form>

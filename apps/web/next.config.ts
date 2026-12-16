@@ -41,9 +41,9 @@ const nextConfig: NextConfig = {
       { source: "/home", destination: "/", permanent: true },
       { source: "/food", destination: "/", permanent: true },
       { source: "/my-booking", destination: "/my-bookings", permanent: true },
-      { source: "/pool", destination: "/book?game=pool", permanent: true },
-      { source: "/ps5", destination: "/book?game=ps5", permanent: true },
-      { source: "/snooker", destination: "/book?game=snooker", permanent: true },
+      { source: "/pool", destination: "/book/pool", permanent: true },
+      { source: "/ps5", destination: "/book/ps5", permanent: true },
+      { source: "/snooker", destination: "/book/snooker", permanent: true },
     ];
   },
   images: {
