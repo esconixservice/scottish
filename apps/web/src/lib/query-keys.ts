@@ -3,6 +3,7 @@ import type { IsoDate, UnitType } from "@scottish/shared";
 export const queryKeys = {
   live: ["live"] as const,
   unitsSummary: ["units", "summary"] as const,
+  games: ["units", "games"] as const,
   availabilityAll: ["availability"] as const,
   availability: (type: UnitType, date: IsoDate) => ["availability", type, date] as const,
   booking: (id: string) => ["bookings", "one", id] as const,

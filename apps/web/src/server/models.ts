@@ -227,6 +227,7 @@ export const DEFAULT_SETTINGS = {
   slotDurationHours: 1,
   bookingWindowDays: 3,
   hourlyRates: { snooker: null, pool: null, ps5: null },
+  gameImages: { snooker: "", pool: "", ps5: "" },
   onlinePaymentEnabled: false,
   contact: DEFAULT_CONTACT,
   membershipSubtitle: "Exclusive member perks",
@@ -240,6 +241,7 @@ export interface Settings {
   slotDurationHours: number;
   bookingWindowDays: number;
   hourlyRates: Record<UnitType, number | null>;
+  gameImages?: Partial<Record<UnitType, string>>;
   onlinePaymentEnabled: boolean;
   membershipSubtitle: string;
   contact: {
@@ -254,6 +256,7 @@ export interface Settings {
 }
 
 const rate = { type: Number, min: 0, max: 100_000, default: null };
+const gameImage = { type: String, trim: true, maxlength: 500, default: "" };
 const contactText = (max: number) => ({ type: String, trim: true, default: "", maxlength: max });
 
 const SettingsSchema = new Schema<Settings>(
@@ -269,6 +272,11 @@ const SettingsSchema = new Schema<Settings>(
       snooker: rate,
       pool: rate,
       ps5: rate,
+    },
+    gameImages: {
+      snooker: gameImage,
+      pool: gameImage,
+      ps5: gameImage,
     },
     onlinePaymentEnabled: { type: Boolean, required: true, default: false },
     contact: {

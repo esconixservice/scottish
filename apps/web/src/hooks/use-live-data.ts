@@ -6,6 +6,7 @@ import {
   ApiError,
   getAvailability,
   getBooking,
+  getGames,
   getMembershipPlans,
   getOffers,
   getPublicSettings,
@@ -19,6 +20,11 @@ import { useHydrated } from "./use-hydrated";
 
 export function useUnitsSummary() {
   return useLiveQuery({ queryKey: queryKeys.unitsSummary, queryFn: getUnitsSummary, refetchInterval: LIVE_REFETCH_MS });
+}
+
+/** Bookable games for the /book picker, with units free right now. */
+export function useGames() {
+  return useLiveQuery({ queryKey: queryKeys.games, queryFn: getGames, refetchInterval: LIVE_REFETCH_MS });
 }
 
 export function useAvailability(type: UnitType, date: IsoDate | null) {

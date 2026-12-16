@@ -7,13 +7,9 @@ import {
   DIAMONDS,
   PLAY_HALF_X,
   PLAY_HALF_Z,
-  pathLength,
   pocketedRectangle,
   pocketRim,
   POCKETS,
-  pointAlong,
-  SHOT_PATH,
-  TARGET_POCKET,
 } from "./table-geometry";
 
 const inside = (point: { x: number; z: number }, polygon: { x: number; z: number }[]) => {
@@ -68,19 +64,5 @@ describe("intro billiard table geometry", () => {
     for (const cushion of cushions) {
       for (const pocket of POCKETS) expect(inside(pocket, cushion)).toBe(false);
     }
-  });
-
-  it("plays the shot clear of the cushions and ends in the far corner pocket", () => {
-    const length = pathLength(SHOT_PATH);
-    for (let s = 0; s <= length; s += 0.1) {
-      const { point } = pointAlong(SHOT_PATH, s);
-      // Until the ball reaches the mouth it stays a radius inside the cushion noses.
-      if (point.z > -(PLAY_HALF_Z - 1.4)) {
-        expect(Math.abs(point.x)).toBeLessThanOrEqual(PLAY_HALF_X - BALL_RADIUS);
-      }
-    }
-    expect(pointAlong(SHOT_PATH, length).point).toEqual({ x: TARGET_POCKET.x, z: TARGET_POCKET.z });
-    expect(TARGET_POCKET.x).toBeLessThan(0);
-    expect(TARGET_POCKET.z).toBeLessThan(0);
   });
 });

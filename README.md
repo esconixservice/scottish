@@ -24,8 +24,8 @@ npm run dev                                      # http://localhost:3000
 
 | URL | What |
 | --- | --- |
-| http://localhost:3000 | Website (3D intro every time, then the home page) |
-| http://localhost:3000/book | Booking flow |
+| http://localhost:3000 | Website (3D intro on load or refresh, then the home page) |
+| http://localhost:3000/book | Booking: choose a game, then /book/snooker, /book/pool or /book/ps5 |
 | http://localhost:3000/my-bookings | Bookings made on this device, plus "Find a booking" by phone + booking code |
 | http://localhost:3000/admin | Admin dashboard |
 | http://localhost:3000/docs | API docs (Swagger UI; JSON at `/api/docs`) |
@@ -121,7 +121,8 @@ npm run dev                                      # http://localhost:3000
 - **My Bookings (no login):** the browser keeps the id and code of each booking made on it (localStorage) and fetches their live status (`GET /api/bookings/:id` with an `x-booking-code` header). From another device, "Find a booking" calls `GET /api/bookings/lookup?phone=&code=` (zod-validated, 10 requests a minute per IP), which returns only bookings matching both.
 - **Customers can't cancel or edit.** They view bookings only; cancelling is admin-only.
 - **Phones:** 10-digit Indian mobiles (starting 6 to 9), optional +91, stored as 10 digits.
-- **Home page:** exactly one screen (100dvh, no scrolling) from 360×640 up. Phones and portrait tablets: header → Membership and Offers cards centred in the free space → Book Now in the thumb zone → live availability → Call / WhatsApp / Instagram (shown when set in Settings), above the safe-area inset. From 1024px wide: "SNOOKER • POOL • PS5" and Book Now on the left, the cards on the right. No navbar, food, gallery or footer on the public site.
+- **Booking flow:** Home → Book Now → `/book` ("What are you playing?": one card per game with its rate, a photo and how many tables are free now, from `GET /api/games`) → `/book/[game]` (table → day → length → time for that game, then details and payment). The table, day and length are kept in the URL (`?unit=&date=&duration=`). Unknown games, and games with no active units, go back to `/book`. On phones the page is kept short: one header line (back arrow, "Book Snooker", rate), no step labels, times that have already started are hidden, and a bar with the pick and Continue stays at the bottom once a slot is chosen. The booking sheet closes by tapping its top bar or dragging it down. Card photos are set in Admin → Settings → Game cards; empty uses the built-in photo.
+- **Home page:** exactly one screen (100dvh, no scrolling) from 360×640 up. The lock sits on the site frame only while the home page is on screen (HomeScreen sets `data-home`), never on html/body, so every other page scrolls normally. Phones and portrait tablets: header → Membership and Offers cards centred in the free space → Book Now in the thumb zone → live availability → Call / WhatsApp / Instagram (shown when set in Settings), above the safe-area inset. From 1024px wide: "SNOOKER • POOL • PS5" and Book Now on the left, the cards on the right. No navbar, food, gallery or footer on the public site.
 - **Membership card subtitle:** "Exclusive member perks" by default; change it under Admin → Membership.
 - **Membership:** display only. Each plan has a tier (silver, gold or a custom colour) for its metallic tick; **View Plans** opens a sheet with prices, benefits and Call / WhatsApp buttons.
 - **Offers:** display only (no discount is applied to bookings). Fields: tag, title, value + value label ("FLAT 25%" / "OFF"), games, time text, last day, optional image. Several offers rotate every 5 seconds and can be swiped. An offer disappears on its own after its last day (IST), on the server and on open pages.
@@ -141,9 +142,9 @@ All colours are CSS variables in `apps/web/src/app/globals.css` and are exposed 
 ## 3D intro
 
 - **Where:** `src/features/intro`. It is three.js with React Three Fiber and drei, loaded with `next/dynamic({ ssr: false })` so three.js stays out of the main bundle.
-- **What it does:** an 8-ball on a real-proportioned pool table (2:1, ball at 1/50 of its length), built only from code: felt with pocket cut-outs, cushions, a polished wood rail with diamond sights, six pockets with brass rims, a hanging lamp and a faint purple rim light. Swipe up, scroll, click or tap and the cue strikes, the ball rolls down the left rail and drops into the far corner pocket, and the layer slides up.
-- **Files:** `table-geometry.ts` (dimensions, pockets, shot path; unit-tested), `BilliardTable.tsx` (the table), `IntroScene.tsx` (camera, lights, ball, cue, animation), `IntroGate.tsx` (the overlay, gestures and Skip).
-- **When it shows:** every time the home page opens, with a Skip button. Reduced-motion users and devices without WebGL get a still of the same scene (`public/intro/table-wide.webp` and `table-tall.webp`, rendered from it); re-render those if the scene changes. The page underneath is always rendered, so the intro never blocks it.
+- **What it does:** the player's view of a break shot on a real-proportioned pool table (2:1, ball at 1/50 of its length), built only from code: felt with pocket cut-outs, cushions, a polished wood rail with brass diamond sights, six pockets with brass rims, hanging lamps, and the club behind it: wood panels lit by beige downlights, the Scottish logo mounted on the wall as the sign, and cue and triangle racks. While the scene loads, the logo shows over the 8-ball loader; once it is up, the logo is the wall sign. The cue points at the cue ball; a full 15-ball rack waits on the foot spot. Swipe up, scroll, click or tap and the cue strikes, the cue ball breaks the rack, the balls spread (one or two drop), the camera rises, and about 1.3 s after the break the layer slides up.
+- **Files:** `table-geometry.ts` (dimensions and pockets; unit-tested), `break-physics.ts` (the break: a small seeded 2D ball simulation, the same every time; unit-tested), `BilliardTable.tsx` (the table), `IntroScene.tsx` (camera, lights, balls, cue, animation, and the room behind the table: an oak-panelled wall with downlights, the logo as a wall sign, triangle racks and cue racks, modelled on the hall photo), `IntroGate.tsx` (the overlay, gestures and Skip). To change how the break plays out, adjust `BREAK_SEED`, `BREAK_SPEED` or the friction constants in `break-physics.ts` and keep its tests passing.
+- **When it shows:** when a page load starts on the home page (opening the site, or refreshing the home page), with a Skip button. While the 3D scene loads, a spinning black 8-ball shows. Coming back to the home page through the site's links (the logo, a back arrow) doesn't replay it. Reduced-motion users and devices without WebGL get a still of the same scene (`public/intro/break-wide.webp` and `break-tall.webp`, rendered from it); re-render those if the scene changes. The page underneath is always rendered, so the intro never blocks it.
 
 ## Folder structure
 
@@ -152,7 +153,7 @@ All colours are CSS variables in `apps/web/src/app/globals.css` and are exposed 
 ├─ docker-compose.yml             MongoDB for local development
 ├─ packages/shared                @scottish/shared: DTOs, enums, pricing, phone validation, Asia/Kolkata time helpers
 └─ apps/web                       The whole product (Next.js 16, App Router)
-   ├─ src/app/(site)              /, /book, /book/success, /my-bookings
+   ├─ src/app/(site)              /, /book, /book/[game], /book/success, /my-bookings
    ├─ src/app/admin               /admin/login and the (panel) routes: dashboard, bookings, units, slots,
    │                              membership, offers, settings
    ├─ src/app/api                 Route handlers (payments/*, cron/*, admin/*, bookings/*, …)

@@ -22,6 +22,7 @@ export function useLiveUpdates(): void {
     if (lastRevision.current !== null && lastRevision.current !== revision) {
       for (const queryKey of [
         queryKeys.unitsSummary,
+        queryKeys.games,
         queryKeys.availabilityAll,
         queryKeys.customerBookingsAll,
         queryKeys.publicSettings,

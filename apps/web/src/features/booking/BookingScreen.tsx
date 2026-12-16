@@ -1,30 +1,34 @@
 "use client";
 
 import {
+  BOOKING_DURATIONS,
   bookableDates,
+  bookingPrice,
   DEFAULT_BOOKING_DURATION,
   formatBusinessDate,
+  formatDuration,
   formatHour,
   formatInr,
   formatSlotRange,
   type IsoDate,
-  isUnitType,
   type SlotDto,
   UNIT_NOUNS,
   UNIT_TYPE_LABELS,
-  UNIT_TYPES,
   type UnitType,
 } from "@scottish/shared";
-import { motion } from "framer-motion";
-import { Reveal } from "@/components/motion/Reveal";
-import { CalendarX2, Clock, WifiOff, Wrench } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowLeft, ArrowRight, CalendarX2, Clock, WifiOff, Wrench } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { BottomSheet } from "@/components/BottomSheet";
 import { GameIcon } from "@/components/icons/GameIcon";
+import { Reveal } from "@/components/motion/Reveal";
+import { BackLink } from "@/components/site/BackLink";
 import { PillButton } from "@/components/PillButton";
 import { Shimmer, StateMessage } from "@/components/StateMessage";
-import { useAvailability, usePublicSettings } from "@/hooks/use-live-data";
+import { useAvailability, useGames, usePublicSettings } from "@/hooks/use-live-data";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useNow } from "@/hooks/use-now";
 import { useCustomerProfile } from "@/lib/customer-profile";
 import { BookingForm, type SlotSelection } from "./BookingForm";
@@ -32,39 +36,65 @@ import { DateTabs } from "./DateTabs";
 import { DurationToggle, SlotGrid, SlotLegend } from "./SlotGrid";
 import { UnitPicker } from "./UnitPicker";
 
-/** /book: game → table → day → length → time, then name, phone and (when on) payment. */
-export function BookingScreen() {
+const parseDuration = (value: string | null): number => {
+  const duration = Number(value);
+  return (BOOKING_DURATIONS as readonly number[]).includes(duration) ? duration : DEFAULT_BOOKING_DURATION;
+};
+
+/**
+ * /book/[game]: table → day → length → time for one game, then name, phone
+ * and (when on) payment. The table, day and length live in the URL
+ * (?unit=&date=&duration=) so a refresh or Back keeps them.
+ */
+export function BookingScreen({ game }: { game: UnitType }) {
   const router = useRouter();
   const params = useSearchParams();
-  const queryGame = params.get("game");
-  const game: UnitType = isUnitType(queryGame) ? queryGame : "snooker";
   const settings = usePublicSettings();
+  const games = useGames();
   const profile = useCustomerProfile();
   const now = useNow(30_000);
+  const desktop = useMediaQuery("(min-width: 1024px)");
 
-  const [pickedDate, setPickedDate] = useState<IsoDate | null>(null);
+  const [pickedDate, setPickedDate] = useState<IsoDate | null>(params.get("date"));
   const [pickedUnitId, setPickedUnitId] = useState<string | null>(params.get("unit"));
+  const [durationHours, setDurationHours] = useState<number>(() => parseDuration(params.get("duration")));
   const [selection, setSelection] = useState<SlotSelection | null>(null);
-  const [durationHours, setDurationHours] = useState<number>(DEFAULT_BOOKING_DURATION);
+  /** Phones pick a slot, then open the form from the bottom bar; desktop opens it straight away. */
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const dates = settings.data && now ? bookableDates(now, settings.data, settings.data.bookingWindowDays) : null;
   const today = dates?.[0] ?? null;
   const date = pickedDate && dates?.includes(pickedDate) ? pickedDate : today;
   const availability = useAvailability(game, date);
   const rate = settings.data?.hourlyRates[game] ?? null;
+  const label = UNIT_TYPE_LABELS[game];
 
   const units = availability.data?.units ?? [];
   const active =
     units.find((entry) => entry.unit.id === pickedUnitId) ?? units.find((entry) => entry.unit.status !== "maintenance") ?? units[0];
 
-  const switchGame = (next: UnitType) => {
-    setPickedUnitId(null);
+  // A game the club has switched off (no active units) has nothing to book: back to the picker.
+  const inactive = games.data !== undefined && !games.data.some((entry) => entry.slug === game);
+  useEffect(() => {
+    if (inactive) router.replace("/book");
+  }, [inactive, router]);
+
+  // Mirror the choices into the URL, without adding history entries.
+  const unitId = active?.unit.id ?? null;
+  useEffect(() => {
+    if (!unitId || !date) return;
+    const query = new URLSearchParams({ unit: unitId, date, duration: String(durationHours) }).toString();
+    if (query !== window.location.search.slice(1)) router.replace(`/book/${game}?${query}`, { scroll: false });
+  }, [unitId, date, durationHours, game, router]);
+
+  const clearSelection = () => {
     setSelection(null);
-    router.replace(`/book?game=${next}`, { scroll: false });
+    setSheetOpen(false);
   };
 
   const selectSlot = (slot: SlotDto) => {
     if (!active || !date || !today) return;
+    setSheetOpen(desktop);
     setSelection({
       unitId: active.unit.id,
       unitName: active.unit.name,
@@ -80,49 +110,20 @@ export function BookingScreen() {
   const failed = settings.isError || availability.isError;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pt-6 pb-[calc(var(--safe-bottom)+4rem)] md:px-6 md:pt-10">
-      <Reveal as="header" className="max-w-xl">
-        <p className="flex items-center gap-2 text-xs font-bold tracking-[0.22em] text-felt-bright uppercase">
-          <span aria-hidden className="h-px w-6 bg-felt-bright" />
-          Book a slot
-        </p>
-        <h1 className="mt-3 font-display text-3xl leading-[1.1] font-semibold text-text md:text-5xl">Grab your table</h1>
-        <p className="mt-2 text-[15px] text-muted">
-          {settings.data
-            ? `Open ${formatHour(settings.data.openHour)} to ${formatHour(settings.data.closeHour)}. 30 minutes or a full hour.`
-            : "Pick a game, a table and a time."}
-        </p>
+    <div className={`mx-auto w-full max-w-6xl px-4 pt-6 md:px-6 md:pt-10 ${selection ? "pb-[calc(var(--safe-bottom)+7.5rem)] lg:pb-16" : "pb-[calc(var(--safe-bottom)+4rem)]"}`}>
+      {/* One line: back to the games, the game, its rate. */}
+      <Reveal as="header" className="flex items-center gap-3 md:gap-4">
+        <BackLink href="/book" label="Change game" iconOnly />
+        <h1 className="flex min-w-0 items-center gap-3 font-display text-[1.7rem] leading-tight font-semibold text-text md:text-5xl">
+          <GameIcon type={game} aria-hidden className="hidden size-10 shrink-0 text-felt-bright md:block" />
+          <span className="truncate">Book {label}</span>
+        </h1>
+        <span className="ml-auto shrink-0 rounded-full border border-yellow/40 bg-yellow/10 px-3 py-1 text-sm font-bold text-yellow tabular-nums md:ml-2">
+          {rate === null ? "Rate at counter" : `${formatInr(rate)}/hr`}
+        </span>
       </Reveal>
 
-      <Reveal delay={0.08} role="tablist" aria-label="Game" className="no-scrollbar -mx-4 mt-6 flex gap-2 overflow-x-auto px-4 md:mx-0 md:px-0">
-        {UNIT_TYPES.map((type) => {
-          const selected = type === game;
-          const typeRate = settings.data?.hourlyRates[type];
-          return (
-            <button
-              key={type}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              onClick={() => switchGame(type)}
-              className={`relative flex h-14 shrink-0 items-center gap-2.5 rounded-2xl px-4 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-felt-bright ${
-                selected ? "text-text" : "border border-text/12 text-text/70 hover:text-text"
-              }`}
-            >
-              {selected && <motion.span layoutId="book-game" aria-hidden className="absolute inset-0 rounded-2xl bg-felt" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
-              <GameIcon type={type} aria-hidden className="relative size-5" />
-              <span className="relative leading-tight">
-                <span className="block text-sm font-bold">{UNIT_TYPE_LABELS[type]}</span>
-                <span className={`block text-[11px] tabular-nums ${selected ? "text-text/80" : "text-muted"}`}>
-                  {typeof typeRate === "number" ? `${formatInr(typeRate)}/hr` : "Rate at counter"}
-                </span>
-              </span>
-            </button>
-          );
-        })}
-      </Reveal>
-
-      <Reveal delay={0.16} className="mt-6">
+      <Reveal delay={0.16} className="mt-5 md:mt-8">
         {failed ? (
           <StateMessage
             tone="error"
@@ -146,42 +147,43 @@ export function BookingScreen() {
         ) : units.length === 0 || !active || !date || !today || !dates || !settings.data ? (
           <StateMessage
             icon={CalendarX2}
-            title={`No ${UNIT_TYPE_LABELS[game]} ${UNIT_NOUNS[game]}s yet`}
+            title={`No ${label} ${UNIT_NOUNS[game]}s yet`}
             description="The club hasn't opened any for booking. Try another game or check back soon."
+            action={<PillLinkBack />}
           />
         ) : (
           <div className="grid gap-6 lg:grid-cols-[minmax(280px,0.9fr)_minmax(0,1.6fr)] lg:items-start">
-            <div className="space-y-6 lg:sticky lg:top-24">
-              <Step number={1} title={`Choose a ${UNIT_NOUNS[game]}`}>
+            <div className="space-y-4 md:space-y-6 lg:sticky lg:top-6">
+              <Step title={`Choose a ${UNIT_NOUNS[game]}`}>
                 <UnitPicker
                   type={game}
                   units={units}
                   selectedId={active.unit.id}
                   isToday={date === today}
-                  onSelect={(unitId) => {
-                    setPickedUnitId(unitId);
-                    setSelection(null);
+                  onSelect={(nextUnitId) => {
+                    setPickedUnitId(nextUnitId);
+                    clearSelection();
                   }}
                 />
               </Step>
-              <Step number={2} title="Choose a day">
+              <Step title="Choose a day">
                 <DateTabs
                   dates={dates}
                   today={today}
                   selected={date}
                   onSelect={(next) => {
                     setPickedDate(next);
-                    setSelection(null);
+                    clearSelection();
                   }}
                 />
               </Step>
-              <Step number={3} title="How long?">
+              <Step title="How long?">
                 <DurationToggle
                   value={durationHours}
                   ratePerHour={rate}
                   onChange={(next) => {
                     setDurationHours(next);
-                    setSelection(null);
+                    clearSelection();
                   }}
                 />
               </Step>
@@ -189,10 +191,10 @@ export function BookingScreen() {
 
             <section aria-label={`Times for ${active.unit.name}`} className="rounded-card border border-text/8 bg-surface p-4 md:p-5">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-[11px] font-bold tracking-[0.18em] text-muted uppercase">Step 4 · Pick a time</p>
-                  <h2 className="mt-1 font-display text-2xl font-semibold text-text">{active.unit.name}</h2>
-                </div>
+                <h2 className="font-display text-xl font-semibold text-text md:text-2xl">
+                  <span className="sr-only">Pick a time for </span>
+                  {active.unit.name}
+                </h2>
                 <SlotLegend />
               </div>
               {active.unit.status === "maintenance" ? (
@@ -225,9 +227,19 @@ export function BookingScreen() {
         )}
       </Reveal>
 
+      <AnimatePresence>
+        {selection && !sheetOpen && (
+          <SelectionBar
+            summary={`${selection.unitName} · ${selection.dateLabel} ${formatHour(selection.startHour)} · ${formatDuration(selection.durationHours)}`}
+            price={bookingPrice(rate, selection.durationHours)}
+            onContinue={() => setSheetOpen(true)}
+          />
+        )}
+      </AnimatePresence>
+
       <BottomSheet
-        open={selection !== null}
-        onClose={() => setSelection(null)}
+        open={selection !== null && sheetOpen}
+        onClose={() => setSheetOpen(false)}
         title={settings.data?.onlinePaymentEnabled ? "Pay & confirm" : "Request booking"}
         description={
           settings.data?.onlinePaymentEnabled
@@ -242,7 +254,7 @@ export function BookingScreen() {
             profile={profile}
             ratePerHour={rate}
             payOnline={settings.data?.onlinePaymentEnabled ?? false}
-            onPickAnother={() => setSelection(null)}
+            onPickAnother={clearSelection}
             onDone={(booking) => router.push(`/book/success?id=${encodeURIComponent(booking.id)}`)}
           />
         )}
@@ -252,13 +264,50 @@ export function BookingScreen() {
   );
 }
 
-function Step({ number, title, children }: { number: number; title: string; children: ReactNode }) {
+/** Phones: what's picked and a Continue button, pinned to the bottom once a slot is chosen. */
+function SelectionBar({ summary, price, onContinue }: { summary: string; price: number | null; onContinue: () => void }) {
   return (
-    <div>
-      <p className="mb-3 flex items-center gap-2 text-[11px] font-bold tracking-[0.18em] text-muted uppercase">
-        <span className="grid size-5 place-items-center rounded-full bg-felt/20 text-[10px] text-felt-bright">{number}</span>
-        {title}
-      </p>
+    <motion.div
+      initial={{ y: "110%" }}
+      animate={{ y: 0 }}
+      exit={{ y: "110%" }}
+      transition={{ type: "spring", stiffness: 420, damping: 38 }}
+      className="fixed inset-x-0 bottom-0 z-50 border-t border-text/10 bg-ink/90 px-4 pt-3 pb-[calc(var(--safe-bottom)+12px)] shadow-bar backdrop-blur-xl lg:hidden"
+    >
+      <div className="mx-auto flex max-w-xl items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold text-text">{summary}</p>
+          <p className="text-xs font-bold text-yellow tabular-nums">{price === null ? "Pay at counter" : formatInr(price)}</p>
+        </div>
+        <button
+          type="button"
+          onClick={onContinue}
+          className="inline-flex h-12 shrink-0 items-center gap-2 rounded-full bg-yellow px-5 text-sm font-extrabold text-ink shadow-cta outline-none focus-visible:ring-2 focus-visible:ring-yellow focus-visible:ring-offset-2 focus-visible:ring-offset-ink active:scale-[0.97]"
+        >
+          Continue
+          <ArrowRight aria-hidden className="size-4" />
+        </button>
+      </div>
+    </motion.div>
+  );
+}
+
+function PillLinkBack() {
+  return (
+    <Link
+      href="/book"
+      className="inline-flex h-11 items-center gap-2 rounded-full border border-text/20 px-5 text-sm font-bold text-text outline-none hover:border-text/40 focus-visible:ring-2 focus-visible:ring-felt-bright"
+    >
+      <ArrowLeft aria-hidden className="size-4" />
+      Choose another game
+    </Link>
+  );
+}
+
+/** One step of the form. The title is for screen readers only: the controls speak for themselves on screen. */
+function Step({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={title}>
       {children}
     </div>
   );

@@ -15,6 +15,7 @@ import { ApiError } from "@/lib/api";
 import { errorMessage } from "@/lib/api-error";
 import { queryKeys } from "@/lib/query-keys";
 import { forgetBookings, saveBooking, useSavedBookingList } from "@/lib/saved-bookings";
+import { BackLink } from "@/components/site/BackLink";
 import { BookingCard } from "./BookingCard";
 
 /**
@@ -50,7 +51,8 @@ export function MyBookingsScreen() {
   return (
     <div className="mx-auto max-w-3xl px-4 pt-6 pb-[calc(var(--safe-bottom)+4rem)] md:px-6 md:pt-10">
       <Reveal as="header" className="mb-6">
-        <p className="flex items-center gap-2 text-xs font-bold tracking-[0.22em] text-felt-bright uppercase">
+        <BackLink href="/" label="Home" />
+        <p className="mt-4 flex items-center gap-2 text-xs font-bold tracking-[0.22em] text-felt-bright uppercase">
           <span aria-hidden className="h-px w-6 bg-felt-bright" />
           My Bookings
         </p>

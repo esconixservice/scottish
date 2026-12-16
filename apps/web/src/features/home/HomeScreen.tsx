@@ -4,9 +4,10 @@ import { motion, type Variants } from "framer-motion";
 import { ArrowRight, MessageCircle, Phone } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { useLayoutEffect } from "react";
 import { InstagramIcon } from "@/components/icons/InstagramIcon";
 import { EASE_OUT, revealGroup, revealItem } from "@/components/motion/Reveal";
-import { useIntroDone, useIntroVisit } from "@/features/intro/intro-state";
+import { useIntroDone } from "@/features/intro/intro-state";
 import { usePublicSettings, useUnitsSummary } from "@/hooks/use-live-data";
 import { instagramLink, telLink, whatsappLink } from "@/lib/brand";
 import { MembershipCard } from "./MembershipCard";
@@ -21,8 +22,10 @@ const popItem: Variants = {
 };
 
 /**
- * The public home page: exactly one screen, never scrolls (data-fullscreen
- * locks the site frame to 100dvh).
+ * The public home page: exactly one screen, never scrolls. While it is on
+ * screen it marks the site frame with data-home, which locks the frame to
+ * 100dvh (globals.css). The mark comes off when the page unmounts or Next.js
+ * keeps it alive hidden in the background, so other pages always scroll.
  *
  * Phones, top to bottom: header → Membership + Offers centred in the free
  * space (margin: auto, so they stay centred on any height and shrink when it
@@ -36,16 +39,16 @@ const popItem: Variants = {
  */
 export function HomeScreen() {
   const ready = useIntroDone();
-  // A new visit (the intro playing again) starts the entrance over from the top.
-  const visit = useIntroVisit();
+  useHomeScrollLock();
   return (
-    <motion.div key={visit} data-fullscreen className="relative flex min-h-0 flex-1 flex-col" initial="hidden" animate={ready ? "show" : "hidden"}>
+    <motion.div className="relative flex min-h-0 flex-1 flex-col" initial="hidden" animate={ready ? "show" : "hidden"}>
       <HallBackground />
 
       <div className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col px-4 lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-x-10 lg:px-6 lg:pt-2 lg:pb-4">
         <motion.div variants={revealGroup(0.14, 0.1)} className="my-auto flex min-h-0 flex-col gap-[clamp(0.6rem,1.6vh,1rem)] py-[clamp(0.5rem,1.6vh,1rem)] lg:col-start-2 lg:row-start-1 lg:my-0 lg:h-full lg:py-0">
+          {/* Offers gets the taller card on phones: it carries a heading plus the rotating offer. */}
           <MembershipCard className="h-[clamp(12.5rem,28vh,16.5rem)] shrink lg:h-auto lg:flex-1" />
-          <OffersCard className="h-[clamp(12.5rem,28vh,16.5rem)] shrink lg:h-auto lg:flex-1" />
+          <OffersCard className="h-[clamp(14rem,33vh,19rem)] shrink lg:h-auto lg:flex-1" />
         </motion.div>
         <BookNow />
       </div>
@@ -53,6 +56,18 @@ export function HomeScreen() {
       <ContactRow />
     </motion.div>
   );
+}
+
+/** Locks the site frame to one screen while the home page shows; the effect cleanup lifts it. */
+function useHomeScrollLock() {
+  useLayoutEffect(() => {
+    const frame = document.querySelector<HTMLElement>("[data-site-frame]");
+    if (!frame) return;
+    frame.dataset.home = "";
+    return () => {
+      delete frame.dataset.home;
+    };
+  }, []);
 }
 
 /** The hall photo behind everything (header included), darkened for legibility. */

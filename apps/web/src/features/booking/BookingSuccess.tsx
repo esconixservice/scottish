@@ -14,6 +14,7 @@ import { useNow } from "@/hooks/use-now";
 import { telLink, whatsappLink } from "@/lib/brand";
 import { enquiryMessage } from "@/lib/booking-messages";
 import { useSavedBookingCode } from "@/lib/saved-bookings";
+import { BackLink } from "@/components/site/BackLink";
 
 type Tone = "done" | "waiting" | "failed";
 
@@ -45,7 +46,10 @@ export function BookingSuccess() {
   const now = useNow(60_000);
 
   const shell = (children: ReactNode) => (
-    <div className="mx-auto max-w-xl px-4 pt-8 pb-[calc(var(--safe-bottom)+4rem)] md:pt-12">{children}</div>
+    <div className="mx-auto max-w-xl px-4 pt-6 pb-[calc(var(--safe-bottom)+4rem)] md:pt-10">
+      <BackLink href="/" label="Home" className="mb-4" />
+      {children}
+    </div>
   );
 
   if (!id || (hydrated && !code)) {
@@ -158,7 +162,7 @@ export function BookingSuccess() {
       )}
 
       <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
-        {tone === "failed" ? <PillLink href={`/book?game=${data.unitType}`}>Pick another time</PillLink> : <PillLink href="/my-bookings">My Bookings</PillLink>}
+        {tone === "failed" ? <PillLink href={`/book/${data.unitType}`}>Pick another time</PillLink> : <PillLink href="/my-bookings">My Bookings</PillLink>}
         <PillLink href="/" variant="ghost">
           Back to home
         </PillLink>

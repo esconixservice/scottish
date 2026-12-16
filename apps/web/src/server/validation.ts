@@ -166,6 +166,13 @@ const optionalPhone = z
   .refine((value) => value === "" || INDIAN_PHONE_PATTERN.test(value), { error: "must be a 10-digit Indian mobile number" })
   .transform((value) => (value === "" ? "" : (normalizePhone(value) ?? value)));
 
+/** An image reference: an https URL, a site path, or empty. */
+const imageRef = z
+  .string()
+  .trim()
+  .max(500)
+  .regex(/^(https:\/\/[^\s<>"]+|\/[^\s<>"]*)?$/, { error: "imageUrl must be an https URL or a path starting with /" });
+
 export const updateSettingsSchema = z.strictObject({
   arenaName: text(2, 60, "arenaName").optional(),
   membershipSubtitle: text(2, 60, "membershipSubtitle").optional(),
@@ -173,6 +180,7 @@ export const updateSettingsSchema = z.strictObject({
   closeHour: hour.optional(),
   bookingWindowDays: z.number().int().min(1).max(14).optional(),
   hourlyRates: z.strictObject(Object.fromEntries(UNIT_TYPES.map((type) => [type, rupees.nullable().optional()])) as Record<(typeof UNIT_TYPES)[number], z.ZodOptional<z.ZodNullable<typeof rupees>>>).optional(),
+  gameImages: z.strictObject(Object.fromEntries(UNIT_TYPES.map((type) => [type, imageRef.optional()])) as Record<(typeof UNIT_TYPES)[number], z.ZodOptional<typeof imageRef>>).optional(),
   onlinePaymentEnabled: z.boolean().optional(),
   contact: z
     .strictObject({
@@ -211,12 +219,6 @@ export const releasePaymentSchema = z.strictObject({
 export const customerPhoneSchema = phone;
 
 // ---------- Display content: membership and offers ----------
-
-const imageRef = z
-  .string()
-  .trim()
-  .max(500)
-  .regex(/^(https:\/\/[^\s<>"]+|\/[^\s<>"]*)?$/, { error: "imageUrl must be an https URL or a path starting with /" });
 
 const membershipFields = {
   name: text(2, 40, "name"),

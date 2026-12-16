@@ -10,6 +10,7 @@ import type {
   ReleasePaymentInput,
   UnitType,
   UnitsSummaryDto,
+  GameDto,
   VerifyPaymentInput,
 } from "@scottish/shared";
 import { ApiError, isApiErrorBody } from "./api-error";
@@ -50,6 +51,7 @@ export async function request<T>(path: string, init?: { method?: string; body?: 
 }
 
 export const getUnitsSummary = () => request<UnitsSummaryDto>("/units/summary");
+export const getGames = () => request<GameDto[]>("/games");
 
 export const getAvailability = (type: UnitType, date: IsoDate) =>
   request<AvailabilityDto>(`/availability?type=${type}&date=${encodeURIComponent(date)}`);

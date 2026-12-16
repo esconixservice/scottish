@@ -4,11 +4,11 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ChevronUp } from "lucide-react";
 import dynamic from "next/dynamic";
 import { getImageProps } from "next/image";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { readThemeColors, type ThemeColors } from "@/hooks/use-theme-colors";
 import { BRAND } from "@/lib/brand";
-import { markIntroDone, resetIntro, useIntroVisit } from "./intro-state";
+import { isIntroDone, markIntroDone, pageLoadedOnHome } from "./intro-state";
 
 /** three.js is fetched only here, only in the browser, only when the intro actually plays. */
 const IntroScene = dynamic(() => import("./IntroScene"), { ssr: false, loading: () => null });
@@ -26,19 +26,20 @@ function supportsWebGL(): boolean {
 }
 
 /**
- * Full-screen intro over the home page, every time the home page opens. The page renders and loads underneath
- * the whole time; this layer only covers it. Swipe up, scroll, tap/click or
- * press Enter/Space/↓ to take the shot; "Skip" jumps straight in.
+ * Full-screen intro over the home page, only when the page load starts there:
+ * opening the site or refreshing the home page plays it; coming to the home
+ * page through the site's links (the logo, Back, "Home") does not. The page renders and loads underneath the whole time; this
+ * layer only covers it. Swipe up, scroll, tap/click or press Enter/Space/↓ to
+ * take the shot; "Skip" jumps straight in.
  */
 export function IntroGate() {
-  const visit = useIntroVisit();
-  // Runs on every visit to the home page, including a return through the site's links (Next.js keeps a visited page
-  // alive in the background and re-runs its effects when it shows again). A finished intro starts over: the new visit
-  // number remounts the layer fresh. A layout effect, so the page never flashes before the intro covers it.
-  useLayoutEffect(() => {
-    resetIntro();
-  }, []);
-  return <IntroLayer key={visit} />;
+  // Decided once when the home page mounts. The server always renders the intro: a page load that starts here shows it.
+  const [skip] = useState(() => typeof window !== "undefined" && (isIntroDone() || !pageLoadedOnHome()));
+  // No intro this time: let the home page run its entrance straight away.
+  useEffect(() => {
+    if (skip) markIntroDone();
+  }, [skip]);
+  return skip ? null : <IntroLayer />;
 }
 
 function IntroLayer() {
@@ -127,7 +128,6 @@ function IntroLayer() {
           key="intro"
           ref={layer}
           data-intro-overlay
-          data-intro-open
           role="dialog"
           aria-modal="true"
           aria-label={`${BRAND.name} intro`}
@@ -138,8 +138,9 @@ function IntroLayer() {
           exit={{ y: "-100%", opacity: 0 }}
           transition={{ duration: 0.6, ease: [0.65, 0, 0.35, 1] }}
         >
-          {/* 2D table: the fallback, and the placeholder while three.js loads. */}
-          <StaticTable visible={mode !== "3d" || !sceneReady} />
+          {/* While three.js loads: a rolling 8-ball. Reduced motion or no WebGL: a still of the table. */}
+          <EightBallLoader visible={mode !== "2d" && !sceneReady} />
+          <StaticTable visible={mode === "2d"} />
 
           {mode === "3d" && colors && (
             <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: sceneReady ? 1 : 0 }} transition={{ duration: 0.5 }}>
@@ -159,11 +160,11 @@ function IntroLayer() {
           {/* Impact flash. */}
           <div aria-hidden className={`pointer-events-none absolute inset-0 bg-text transition-opacity duration-150 ${flash ? "opacity-15" : "opacity-0"}`} />
 
-          {/* Logo above the ball. */}
+          {/* The logo while the scene loads. Once it is up, the logo is the sign on the wall in the 3D room (and in the still). */}
           <motion.div
             className="pointer-events-none absolute inset-x-0 top-[calc(var(--safe-top)+9vh)] flex flex-col items-center px-6 text-center"
             initial={{ opacity: 0, y: -12 }}
-            animate={{ opacity: phase === "striking" ? 0 : 1, y: 0 }}
+            animate={{ opacity: phase === "striking" || sceneReady || mode === "2d" ? 0 : 1, y: 0 }}
             transition={{ duration: phase === "striking" ? 0.3 : 0.8, delay: phase === "striking" ? 0 : 0.15 }}
           >
             <BrandLogo priority className="w-56 md:w-80" />
@@ -201,11 +202,42 @@ function IntroLayer() {
 }
 
 /**
- * A still of the 3D scene (rendered from it, landscape and portrait): shown
- * while three.js loads, and instead of it for reduced motion or no WebGL.
+ * Shown while the 3D scene loads: a glossy black 8-ball rolling on the spot.
+ * The "8" face slides across the ball and narrows towards the edges, so it
+ * reads as a sphere turning; the highlight and shadow stay put.
  */
-const { srcSet: wideStill } = getImageProps({ src: "/intro/table-wide.webp", alt: "", width: 1600, height: 1000, sizes: "100vw" }).props;
-const { srcSet: tallStill, ...stillProps } = getImageProps({ src: "/intro/table-tall.webp", alt: "", width: 750, height: 1624, sizes: "100vw" }).props;
+function EightBallLoader({ visible }: { visible: boolean }) {
+  return (
+    <div
+      role="status"
+      aria-label="Loading"
+      className={`pointer-events-none absolute inset-0 grid place-items-center transition-opacity duration-500 ${visible ? "opacity-100" : "opacity-0"}`}
+    >
+      <div className="relative">
+        <div className="relative size-24 overflow-hidden rounded-full bg-[radial-gradient(circle_at_50%_55%,color-mix(in_srgb,var(--white)_8%,var(--black))_0%,var(--black)_70%)] shadow-[0_0_0_1px_color-mix(in_srgb,var(--text)_10%,transparent),0_0_60px_-10px_color-mix(in_srgb,var(--felt-green)_70%,transparent)] md:size-28">
+          {visible && (
+            <motion.span
+              aria-hidden
+              className="absolute top-1/2 left-1/2 -mt-[1.35rem] -ml-[1.35rem] grid size-[2.7rem] place-items-center rounded-full bg-white font-sans text-2xl leading-none font-extrabold text-ink md:-mt-[1.6rem] md:-ml-[1.6rem] md:size-[3.2rem] md:text-[1.7rem]"
+              animate={{ x: ["-140%", "0%", "140%"], scaleX: [0.25, 1, 0.25], opacity: [0, 1, 0] }}
+              transition={{ duration: 1.1, ease: "linear", repeat: Infinity, times: [0, 0.5, 1] }}
+            >
+              8
+            </motion.span>
+          )}
+          {/* Lamp highlight and a darker rim, fixed while the ball turns. */}
+          <span aria-hidden className="absolute inset-0 rounded-full bg-[radial-gradient(circle_at_32%_26%,color-mix(in_srgb,var(--white)_75%,transparent)_0%,transparent_22%),radial-gradient(circle_at_50%_50%,transparent_55%,color-mix(in_srgb,var(--black)_85%,transparent)_100%)]" />
+        </div>
+        {/* Contact shadow on the cloth. */}
+        <span aria-hidden className="absolute -bottom-4 left-1/2 h-3 w-20 -translate-x-1/2 rounded-full bg-ink/70 blur-md" />
+      </div>
+    </div>
+  );
+}
+
+/** A still of the 3D scene (rendered from it, landscape and portrait), for reduced motion or no WebGL. */
+const { srcSet: wideStill } = getImageProps({ src: "/intro/break-wide.webp", alt: "", width: 1600, height: 1000, sizes: "100vw" }).props;
+const { srcSet: tallStill, ...stillProps } = getImageProps({ src: "/intro/break-tall.webp", alt: "", width: 750, height: 1624, sizes: "100vw" }).props;
 
 function StaticTable({ visible }: { visible: boolean }) {
   return (

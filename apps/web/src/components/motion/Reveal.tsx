@@ -29,7 +29,7 @@ export const float = (distance = 6, duration = 4.5, delay = 0) => ({
   transition: { duration, ease: "easeInOut" as const, repeat: Infinity, delay },
 });
 
-type RevealProps = HTMLMotionProps<"div"> & { delay?: number; as?: "div" | "section" | "header" };
+type RevealProps = HTMLMotionProps<"div"> & { delay?: number; as?: "div" | "section" | "header" | "li" };
 
 /**
  * Fades its content up into place when it mounts. Never wrap anything that

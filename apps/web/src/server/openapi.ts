@@ -67,6 +67,13 @@ export const openApiDocument = {
     "/api/units/summary": {
       get: { tags: ["units"], summary: "Free units per type right now", responses: ok(ref("UnitsSummary")) },
     },
+    "/api/games": {
+      get: {
+        tags: ["units"],
+        summary: "Bookable games (types with active units): slug, name, rate, card image, unit count and units free now",
+        responses: ok({ type: "array", items: ref("Game") }),
+      },
+    },
     "/api/units/{id}": {
       patch: {
         tags: ["admin"],
@@ -380,6 +387,18 @@ export const openApiDocument = {
           properties: { total: { type: "integer" }, free: { type: "integer" }, nextFreeAt: { type: "string", format: "date-time" } },
         },
       },
+      Game: {
+        type: "object",
+        properties: {
+          slug: unitType,
+          name: { type: "string" },
+          unitNoun: { type: "string" },
+          ratePerHour: { type: "number", nullable: true },
+          imageUrl: { type: "string" },
+          unitCount: { type: "integer" },
+          freeNowCount: { type: "integer" },
+        },
+      },
       Availability: {
         type: "object",
         properties: {
@@ -520,6 +539,10 @@ export const openApiDocument = {
           hourlyRates: {
             type: "object",
             properties: Object.fromEntries(["snooker", "pool", "ps5"].map((type) => [type, { type: "number", nullable: true, minimum: 0, maximum: 100000 }])),
+          },
+          gameImages: {
+            type: "object",
+            properties: Object.fromEntries(["snooker", "pool", "ps5"].map((type) => [type, { type: "string", maxLength: 500 }])),
           },
           onlinePaymentEnabled: { type: "boolean" },
           contact: {
