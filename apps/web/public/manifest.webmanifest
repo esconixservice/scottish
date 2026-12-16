@@ -1,23 +1,14 @@
 {
-  "name": "District VIII",
-  "short_name": "District VIII",
-  "description": "District VIII pool and PS5 gaming hub admin dashboard.",
-  "start_url": "/admin",
+  "name": "Scottish Club",
+  "short_name": "Scottish",
+  "description": "Scottish Club, Kannur: snooker, pool and PS5. Live table availability and booking.",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#190b0f",
-  "theme_color": "#190b0f",
+  "background_color": "#0a0a0a",
+  "theme_color": "#0a0a0a",
   "icons": [
-    {
-      "src": "/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png"
-    },
-    {
-      "src": "/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
   ]
 }

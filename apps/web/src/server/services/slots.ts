@@ -8,11 +8,12 @@ import {
   isOperatingSlot,
   SLOT_HOLDING_STATUSES,
   slotCells,
-} from "@district-viii/shared";
+} from "@scottish/shared";
 import type { FilterQuery } from "mongoose";
 import { badRequest, conflict, isDuplicateKeyError, notFound } from "../http";
 import { bumpLive } from "../live";
 import { type BlockedSlot, BlockedSlotModel, type BlockedSlotRecord, BookingModel, type BookingRecord } from "../models";
+import { sweepExpiredHolds } from "./bookings";
 import { getSettings } from "./settings";
 import { getUnit, unitNames } from "./units";
 
@@ -45,6 +46,7 @@ export async function blockSlot(input: CreateBlockedSlotInput): Promise<BlockedS
   if (!isOperatingSlot(input.startHour, settings)) throw badRequest("That time is outside operating hours");
   // Any active booking covering this 30-minute cell (bookings made before
   // half-hour slots have no `cells`, so derive theirs from start and length).
+  await sweepExpiredHolds({ unitId: unit._id, businessDate: input.businessDate });
   const cell = cellOf(input.startHour);
   const active = await BookingModel.find(
     { unitId: unit._id, businessDate: input.businessDate, status: { $in: SLOT_HOLDING_STATUSES } },

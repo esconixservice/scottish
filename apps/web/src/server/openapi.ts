@@ -28,17 +28,17 @@ const query = (name: string, schema: Schema, required = false, description?: str
 
 const admin = [{ adminCookie: [] }, { bearer: [] }];
 const isoDate = { type: "string", format: "date", example: "2026-10-22" };
-const unitType = { type: "string", enum: ["pool", "ps5"] };
-const bookingStatus = { type: "string", enum: ["pending", "approved", "rejected", "cancelled"] };
+const unitType = { type: "string", enum: ["snooker", "pool", "ps5"] };
+const bookingStatus = { type: "string", enum: ["pending", "awaiting_payment", "confirmed", "rejected", "cancelled", "expired"] };
 
 export const openApiDocument = {
   openapi: "3.0.3",
   info: {
-    title: "District VIII API",
+    title: "Scottish Club API",
     version: "2.0.0",
     description:
-      "Bookings for 8-ball pool tables and PS5 stations, the food menu and the admin panel. Runs as Next.js route handlers. " +
-      "Times are Asia/Kolkata; a business date covers 12 PM to 4 AM the next morning by default. " +
+      "Bookings for snooker, pool and PS5, Razorpay payments, display content (membership and offers) and the admin panel. Runs as Next.js route handlers. " +
+      "Times are Asia/Kolkata; a business date covers 11 AM to 1 AM the next morning by default. Prices are always computed on the server. " +
       "Admin routes accept the httpOnly session cookie (mutations also need the `x-admin-request: 1` header) or a Bearer token.",
   },
   servers: [{ url: "/" }],
@@ -46,7 +46,8 @@ export const openApiDocument = {
     { name: "units" },
     { name: "availability" },
     { name: "bookings" },
-    { name: "food" },
+    { name: "payments" },
+    { name: "content" },
     { name: "settings" },
     { name: "live" },
     { name: "auth" },
@@ -131,32 +132,40 @@ export const openApiDocument = {
       },
       post: {
         tags: ["bookings"],
-        summary: "Request a booking (held as pending). 10/min per IP",
+        summary: "Start a booking: pending (pay at club) or awaiting_payment with a Razorpay order, decided by the server. 10/min per IP",
         requestBody: body(ref("CreateBooking")),
-        responses: { ...ok(ref("Booking"), "201"), ...errors(400, 404, 409, 429) },
+        responses: { ...ok(ref("CreateBookingResponse"), "201"), ...errors(400, 404, 409, 429, 502) },
       },
     },
     "/api/bookings/admin": {
       post: {
         tags: ["admin"],
-        summary: "Walk-in booking (approved immediately)",
+        summary: "Walk-in booking (confirmed immediately)",
         security: admin,
         requestBody: body(ref("CreateBooking")),
         responses: { ...ok(ref("Booking"), "201"), ...errors(400, 401, 409) },
       },
     },
-    "/api/bookings/by-phone/{phone}": {
+    "/api/bookings/lookup": {
       get: {
         tags: ["bookings"],
-        summary: "A customer's bookings from the last 14 days and upcoming. 20/min per IP",
-        parameters: [idParam("phone")],
+        summary: "Find a booking: only bookings matching BOTH the phone and the booking code (SC-4821). 10/min per IP",
+        parameters: [query("phone", { type: "string" }), query("code", { type: "string", pattern: "^(SC-?)?\\d{4}$" })],
         responses: { ...ok(arrayOf("Booking")), ...errors(400, 429) },
       },
     },
-    "/api/bookings/{id}/approve": {
+    "/api/bookings/{id}": {
+      get: {
+        tags: ["bookings"],
+        summary: "One booking, for the device that made it (x-booking-code header must match)",
+        parameters: [idParam(), { name: "x-booking-code", in: "header", required: true, schema: { type: "string", example: "SC-4821" } }],
+        responses: { ...ok(ref("Booking")), ...errors(400, 404, 429) },
+      },
+    },
+    "/api/bookings/{id}/confirm": {
       patch: {
         tags: ["admin"],
-        summary: "Approve a pending booking",
+        summary: "Confirm a pending (pay-at-club) booking after calling the customer",
         security: admin,
         parameters: [idParam()],
         responses: { ...ok(ref("Booking")), ...errors(401, 404, 409) },
@@ -174,13 +183,62 @@ export const openApiDocument = {
     },
     "/api/bookings/{id}/cancel": {
       patch: {
-        tags: ["bookings"],
-        summary: "Customer cancels a pending booking with the matching phone; admins may cancel pending or approved",
+        tags: ["admin"],
+        summary: "Cancel an active booking (paid ones are flagged refund_required). Admin only: customers can view, not change, bookings",
+        security: admin,
         parameters: [idParam()],
-        requestBody: body({ type: "object", properties: { phone: { type: "string" } } }),
-        responses: { ...ok(ref("Booking")), ...errors(400, 401, 403, 404, 409, 429) },
+        responses: { ...ok(ref("Booking")), ...errors(401, 404, 409) },
       },
     },
+    "/api/payments/create-order": {
+      post: {
+        tags: ["payments"],
+        summary: "Same as POST /api/bookings: creates the booking (5-minute hold when paying online) and the Razorpay order",
+        requestBody: body(ref("CreateBooking")),
+        responses: { ...ok(ref("CreateBookingResponse"), "201"), ...errors(400, 404, 409, 429, 502) },
+      },
+    },
+    "/api/payments/verify": {
+      post: {
+        tags: ["payments"],
+        summary: "Checkout success: verifies the HMAC-SHA256 signature and confirms the booking",
+        requestBody: body({
+          type: "object",
+          required: ["bookingId", "razorpayOrderId", "razorpayPaymentId", "razorpaySignature"],
+          properties: {
+            bookingId: { type: "string" },
+            razorpayOrderId: { type: "string" },
+            razorpayPaymentId: { type: "string" },
+            razorpaySignature: { type: "string" },
+          },
+        }),
+        responses: { ...ok({ type: "object", properties: { outcome: { type: "string", enum: ["confirmed", "already_confirmed", "refund_required", "ignored"] }, booking: ref("Booking") } }), ...errors(400, 404, 429) },
+      },
+    },
+    "/api/payments/release": {
+      post: {
+        tags: ["payments"],
+        summary: "Checkout dismissed or failed: frees the held slot at once",
+        requestBody: body({ type: "object", required: ["bookingId", "razorpayOrderId"], properties: { bookingId: { type: "string" }, razorpayOrderId: { type: "string" } } }),
+        responses: { ...ok(ref("Booking")), ...errors(400, 404, 429) },
+      },
+    },
+    "/api/payments/webhook": {
+      post: {
+        tags: ["payments"],
+        summary: "Razorpay webhook (payment.captured, order.paid, payment.failed). Verified with X-Razorpay-Signature; idempotent",
+        responses: { ...ok({ type: "object" }), ...errors(400, 401, 503) },
+      },
+    },
+    "/api/cron/expire-holds": {
+      get: {
+        tags: ["payments"],
+        summary: "Marks lapsed payment holds as expired (Bearer CRON_SECRET). Availability never depends on it",
+        responses: { ...ok({ type: "object", properties: { expired: { type: "integer" } } }), ...errors(401) },
+      },
+    },
+    "/api/membership": { get: { tags: ["content"], summary: "Visible membership plans, in order. Fields: name, tier (silver|gold|custom), tierColor, price, duration, benefits[]", responses: ok({ type: "array", items: { type: "object" } }) } },
+    "/api/offers": { get: { tags: ["content"], summary: "Visible offers whose validTill (IST) hasn't passed, in order. Fields: tag, title, value, valueLabel, games[], timeText, validTill, imageUrl", responses: ok({ type: "array", items: { type: "object" } }) } },
     "/api/admin/slots": {
       get: {
         tags: ["admin"],
@@ -221,57 +279,6 @@ export const openApiDocument = {
         security: admin,
         parameters: [idParam()],
         responses: { "204": { description: "Unblocked" }, ...errors(401, 404) },
-      },
-    },
-    "/api/food": {
-      get: {
-        tags: ["food"],
-        summary: "Available menu items (no prices)",
-        parameters: [query("category", { type: "string" })],
-        responses: ok(arrayOf("PublicFoodItem")),
-      },
-    },
-    "/api/food/categories": {
-      get: {
-        tags: ["food"],
-        summary: "Categories with available items",
-        responses: ok({ type: "array", items: { type: "object", properties: { name: { type: "string" }, count: { type: "integer" } } } }),
-      },
-    },
-    "/api/admin/food": {
-      get: { tags: ["admin"], summary: "All menu items with prices", security: admin, responses: ok(arrayOf("FoodItem")) },
-      post: {
-        tags: ["admin"],
-        summary: "Add a menu item",
-        security: admin,
-        requestBody: body(ref("UpsertFood")),
-        responses: { ...ok(ref("FoodItem"), "201"), ...errors(400, 401) },
-      },
-    },
-    "/api/admin/food/{id}": {
-      patch: {
-        tags: ["admin"],
-        summary: "Edit a menu item",
-        security: admin,
-        parameters: [idParam()],
-        requestBody: body(ref("UpsertFood")),
-        responses: { ...ok(ref("FoodItem")), ...errors(400, 401, 404) },
-      },
-      delete: {
-        tags: ["admin"],
-        summary: "Delete a menu item",
-        security: admin,
-        parameters: [idParam()],
-        responses: { "204": { description: "Deleted" }, ...errors(401, 404) },
-      },
-    },
-    "/api/admin/food/{id}/toggle": {
-      patch: {
-        tags: ["admin"],
-        summary: "Toggle availability",
-        security: admin,
-        parameters: [idParam()],
-        responses: { ...ok(ref("FoodItem")), ...errors(401, 404) },
       },
     },
     "/api/settings/public": {
@@ -419,6 +426,7 @@ export const openApiDocument = {
         type: "object",
         properties: {
           id: { type: "string" },
+          code: { type: "string", example: "SC-4821", description: "Short code the customer uses with their phone to look the booking up." },
           unitId: { type: "string" },
           unitName: { type: "string" },
           unitType,
@@ -432,11 +440,42 @@ export const openApiDocument = {
           status: bookingStatus,
           source: { type: "string", enum: ["online", "walk-in"] },
           pricePerHour: { type: "number", nullable: true, minimum: 0, maximum: 100000, description: "Hourly rate saved when the booking was created." },
-          estimatedAmount: { type: "number", nullable: true, minimum: 0, maximum: 400000, description: "Estimated booking value saved when the booking was created; not a payment record." },
+          amount: { type: "number", nullable: true, description: "Price in rupees computed by the server: the rate for 1 hour, half for 30 minutes." },
           rejectionReason: { type: "string", nullable: true },
-          approvedAt: { type: "string", format: "date-time", nullable: true },
+          confirmedAt: { type: "string", format: "date-time", nullable: true },
+          holdExpiresAt: { type: "string", format: "date-time", nullable: true, description: "When an awaiting_payment hold lapses." },
+          payment: {
+            type: "object",
+            nullable: true,
+            properties: {
+              status: { type: "string", enum: ["created", "paid", "failed", "refund_required"] },
+              razorpayOrderId: { type: "string", nullable: true },
+              razorpayPaymentId: { type: "string", nullable: true },
+              amountPaise: { type: "integer" },
+              paidAt: { type: "string", format: "date-time", nullable: true },
+            },
+          },
           createdAt: { type: "string", format: "date-time" },
           updatedAt: { type: "string", format: "date-time" },
+        },
+      },
+      CreateBookingResponse: {
+        type: "object",
+        properties: {
+          booking: ref("Booking"),
+          checkout: {
+            type: "object",
+            nullable: true,
+            description: "Present when online payment is on. Never contains the key secret.",
+            properties: {
+              keyId: { type: "string" },
+              orderId: { type: "string" },
+              amountPaise: { type: "integer" },
+              currency: { type: "string", enum: ["INR"] },
+              bookingId: { type: "string" },
+              expiresAt: { type: "string", format: "date-time" },
+            },
+          },
         },
       },
       BookingPage: {
@@ -453,7 +492,7 @@ export const openApiDocument = {
         type: "object",
         properties: {
           date: isoDate,
-          estimatedBookingValue: { type: "number", nullable: true, description: "Null when an approved booking lacks a saved estimate." },
+          estimatedBookingValue: { type: "number", nullable: true, description: "Null when a confirmed booking lacks a saved price." },
           bookingCount: { type: "integer" },
           missingEstimateCount: { type: "integer" },
         },
@@ -470,35 +509,6 @@ export const openApiDocument = {
           createdAt: { type: "string", format: "date-time" },
         },
       },
-      PublicFoodItem: {
-        type: "object",
-        properties: {
-          id: { type: "string" },
-          name: { type: "string" },
-          category: { type: "string" },
-          description: { type: "string" },
-          imageUrl: { type: "string" },
-          sortOrder: { type: "integer" },
-        },
-      },
-      FoodItem: {
-        allOf: [
-          ref("PublicFoodItem"),
-          { type: "object", properties: { price: { type: "number", nullable: true }, isAvailable: { type: "boolean" } } },
-        ],
-      },
-      UpsertFood: {
-        type: "object",
-        properties: {
-          name: { type: "string" },
-          category: { type: "string" },
-          description: { type: "string" },
-          imageUrl: { type: "string" },
-          price: { type: "number", nullable: true },
-          isAvailable: { type: "boolean" },
-          sortOrder: { type: "integer" },
-        },
-      },
       Settings: {
         type: "object",
         properties: {
@@ -507,8 +517,15 @@ export const openApiDocument = {
           closeHour: { type: "integer", minimum: 0, maximum: 23 },
           slotDurationHours: { type: "integer", minimum: 1, maximum: 4 },
           bookingWindowDays: { type: "integer", minimum: 1, maximum: 14 },
-          ps5PricePerHour: { type: "number", nullable: true, minimum: 0, maximum: 100000 },
-          poolPricePerHour: { type: "number", nullable: true, minimum: 0, maximum: 100000 },
+          hourlyRates: {
+            type: "object",
+            properties: Object.fromEntries(["snooker", "pool", "ps5"].map((type) => [type, { type: "number", nullable: true, minimum: 0, maximum: 100000 }])),
+          },
+          onlinePaymentEnabled: { type: "boolean" },
+          contact: {
+            type: "object",
+            properties: Object.fromEntries(["address", "phone", "whatsapp", "instagram", "mapLink", "mapEmbedUrl", "whatsappCommunityUrl"].map((key) => [key, { type: "string" }])),
+          },
         },
       },
       Admin: { type: "object", properties: { id: { type: "string" }, email: { type: "string" }, name: { type: "string" } } },

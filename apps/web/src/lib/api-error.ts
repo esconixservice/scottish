@@ -1,4 +1,4 @@
-import type { ApiErrorBody } from "@district-viii/shared";
+import type { ApiErrorBody } from "@scottish/shared";
 
 export class ApiError extends Error {
   constructor(

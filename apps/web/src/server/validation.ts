@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  BOOKING_CODE_PATTERN,
   BOOKING_DURATIONS,
   BOOKING_SORT_FIELDS,
   BOOKING_STATUSES,
@@ -9,12 +10,14 @@ import {
   INDIAN_PHONE_PATTERN,
   isBookingDuration,
   isValidIsoDate,
+  MEMBERSHIP_TIERS,
+  normalizeBookingCode,
   normalizePhone,
   REASON_MAX,
   SLOT_STEP_HOURS,
   UNIT_STATUSES,
   UNIT_TYPES,
-} from "@district-viii/shared";
+} from "@scottish/shared";
 import { z } from "zod";
 
 /**
@@ -69,7 +72,14 @@ export const createBookingSchema = z.strictObject({
   customerPhone: phone,
 });
 
-export const cancelBookingSchema = z.strictObject({ phone: phone.optional() });
+/** "sc-4821", "SC4821" and "4821" are all accepted and normalized to "SC-4821". */
+export const bookingCodeSchema = z
+  .string()
+  .max(12)
+  .transform(normalizeBookingCode)
+  .refine((value) => BOOKING_CODE_PATTERN.test(value), { error: "Enter the booking code, like SC-4821" });
+
+export const bookingLookupQuerySchema = z.strictObject({ phone, code: bookingCodeSchema });
 
 export const rejectBookingSchema = z.strictObject({
   reason: z.string().transform(sanitizeText).pipe(z.string().max(REASON_MAX)).optional(),
@@ -133,41 +143,118 @@ export const listBlockedSlotsQuerySchema = z.strictObject({
   unitId: objectIdString.optional(),
 });
 
-// ---------- Food ----------
+// ---------- Settings ----------
 
-const imageUrl = z
+const rupees = z.number().finite().min(0).max(100_000).multipleOf(0.01);
+const httpsUrl = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .refine((value) => value === "" || /^https:\/\/[^\s<>"]+$/.test(value), { error: "must be an https:// link" });
+/** Only Google Maps may be embedded in the location iframe. */
+const mapEmbed = z
   .string()
   .trim()
-  .max(500)
-  .regex(/^(https?:\/\/[^\s<>"]+|\/[^\s<>"]*)?$/, { error: "imageUrl must be an http(s) URL or a path starting with /" });
-
-const foodFields = {
-  name: text(2, 60, "name"),
-  category: text(2, 30, "category"),
-  description: z.string().transform(sanitizeText).pipe(z.string().max(240)).optional(),
-  imageUrl: imageUrl.optional(),
-  price: z.number().min(0).max(100_000).multipleOf(0.01).nullable().optional(),
-  isAvailable: z.boolean().optional(),
-  sortOrder: z.number().int().min(0).max(10_000).optional(),
-};
-
-export const createFoodSchema = z.strictObject(foodFields);
-export const updateFoodSchema = z.strictObject(foodFields).partial();
-export const foodQuerySchema = z.strictObject({
-  category: z.string().transform(sanitizeText).pipe(z.string().max(30)).optional(),
-});
-
-// ---------- Settings ----------
+  .max(1000)
+  .refine((value) => value === "" || /^https:\/\/(www\.)?google\.[a-z.]+\/maps\/embed[^\s<>"]*$/.test(value), {
+    error: "must be a Google Maps embed link (https://www.google.com/maps/embed?...)",
+  });
+const optionalPhone = z
+  .string()
+  .trim()
+  .refine((value) => value === "" || INDIAN_PHONE_PATTERN.test(value), { error: "must be a 10-digit Indian mobile number" })
+  .transform((value) => (value === "" ? "" : (normalizePhone(value) ?? value)));
 
 export const updateSettingsSchema = z.strictObject({
   arenaName: text(2, 60, "arenaName").optional(),
+  membershipSubtitle: text(2, 60, "membershipSubtitle").optional(),
   openHour: hour.optional(),
   closeHour: hour.optional(),
-  slotDurationHours: z.number().int().min(1).max(4).optional(),
   bookingWindowDays: z.number().int().min(1).max(14).optional(),
-  ps5PricePerHour: z.number().finite().min(0).max(100_000).multipleOf(0.01).nullable().optional(),
-  poolPricePerHour: z.number().finite().min(0).max(100_000).multipleOf(0.01).nullable().optional(),
+  hourlyRates: z.strictObject(Object.fromEntries(UNIT_TYPES.map((type) => [type, rupees.nullable().optional()])) as Record<(typeof UNIT_TYPES)[number], z.ZodOptional<z.ZodNullable<typeof rupees>>>).optional(),
+  onlinePaymentEnabled: z.boolean().optional(),
+  contact: z
+    .strictObject({
+      address: z.string().transform(sanitizeText).pipe(z.string().max(200)).optional(),
+      phone: optionalPhone.optional(),
+      whatsapp: optionalPhone.optional(),
+      instagram: z
+        .string()
+        .trim()
+        .transform((value) => value.replace(/^@/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//, "").replace(/\/$/, ""))
+        .pipe(z.string().regex(/^[A-Za-z0-9._]{0,30}$/, { error: "instagram must be a handle like scottish.club" }))
+        .optional(),
+      mapLink: httpsUrl(500).optional(),
+      mapEmbedUrl: mapEmbed.optional(),
+      whatsappCommunityUrl: httpsUrl(300).optional(),
+    })
+    .optional(),
 });
+
+// ---------- Payments ----------
+
+const razorpayId = (prefix: string) => z.string().trim().regex(new RegExp(`^${prefix}_[A-Za-z0-9]{6,40}$`), { error: `must be a Razorpay ${prefix}_ id` });
+
+export const verifyPaymentSchema = z.strictObject({
+  bookingId: objectIdString,
+  razorpayOrderId: razorpayId("order"),
+  razorpayPaymentId: razorpayId("pay"),
+  razorpaySignature: z.string().trim().regex(/^[a-f0-9]{64}$/, { error: "invalid signature" }),
+});
+
+export const releasePaymentSchema = z.strictObject({
+  bookingId: objectIdString,
+  razorpayOrderId: razorpayId("order"),
+});
+
+export const customerPhoneSchema = phone;
+
+// ---------- Display content: membership and offers ----------
+
+const imageRef = z
+  .string()
+  .trim()
+  .max(500)
+  .regex(/^(https:\/\/[^\s<>"]+|\/[^\s<>"]*)?$/, { error: "imageUrl must be an https URL or a path starting with /" });
+
+const membershipFields = {
+  name: text(2, 40, "name"),
+  tier: z.enum(MEMBERSHIP_TIERS).optional(),
+  tierColor: z
+    .string()
+    .trim()
+    .regex(/^(#[0-9a-fA-F]{6})?$/, { error: "tierColor must be a colour like #C9A227" })
+    .optional(),
+  price: z.number().finite().min(0).max(1_000_000).multipleOf(0.01),
+  duration: text(1, 30, "duration"),
+  benefits: z.array(text(1, 80, "benefit")).max(12),
+  isVisible: z.boolean().optional(),
+};
+export const createMembershipSchema = z.strictObject(membershipFields);
+export const updateMembershipSchema = z.strictObject(membershipFields).partial();
+
+const shortText = (max: number) => z.string().transform(sanitizeText).pipe(z.string().max(max));
+
+const offerFields = {
+  title: text(2, 60, "title"),
+  tag: shortText(24).optional(),
+  value: text(1, 16, "value"),
+  valueLabel: shortText(16).optional(),
+  games: z
+    .array(z.enum(UNIT_TYPES))
+    .max(UNIT_TYPES.length)
+    .transform((games) => [...new Set(games)])
+    .optional(),
+  timeText: shortText(40).optional(),
+  validTill: isoDate.nullable().optional(),
+  imageUrl: imageRef.optional(),
+  isVisible: z.boolean().optional(),
+};
+export const createOfferSchema = z.strictObject(offerFields);
+export const updateOfferSchema = z.strictObject(offerFields).partial();
+
+export const reorderSchema = z.strictObject({ ids: z.array(objectIdString).max(500) });
 
 // ---------- Auth and dashboard ----------
 

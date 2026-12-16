@@ -1,5 +1,5 @@
 {
-  "name": "@district-viii/shared",
+  "name": "@scottish/shared",
   "version": "0.1.0",
   "private": true,
   "description": "Types, enums, validation rules and Asia/Kolkata time helpers shared by apps/web and apps/api.",

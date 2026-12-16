@@ -13,13 +13,29 @@ async function hasValidSession(token: string | undefined): Promise<boolean> {
   }
 }
 
+function bearer(request: NextRequest): string | undefined {
+  const header = request.headers.get("authorization");
+  return header?.startsWith("Bearer ") ? header.slice(7) : undefined;
+}
+
 /**
- * Admin route protection: no valid session cookie means a redirect to the
- * login page. Every /api admin route also checks the session itself.
+ * Admin protection (Next.js 16 renamed middleware.ts to proxy.ts):
+ * - /admin pages without a valid session redirect to the login page.
+ * - /api/admin routes without a valid session (cookie or Bearer) get a 401.
+ * Every admin route handler checks the session again, plus the CSRF header.
  */
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const token = request.cookies.get(ADMIN_COOKIE)?.value;
+
+  if (pathname.startsWith("/api/admin")) {
+    if (await hasValidSession(bearer(request) ?? token)) return NextResponse.next();
+    return NextResponse.json(
+      { statusCode: 401, error: "Unauthorized", message: "Unauthorized", path: pathname, timestamp: new Date().toISOString() },
+      { status: 401 },
+    );
+  }
+
   const signedIn = await hasValidSession(token);
   const onLogin = pathname === "/admin/login";
 
@@ -37,5 +53,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin", "/admin/:path*"],
+  matcher: ["/admin", "/admin/:path*", "/api/admin/:path*"],
 };

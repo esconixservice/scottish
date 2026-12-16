@@ -57,22 +57,22 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 exit={{ opacity: 0, x: 40, scale: 0.96 }}
                 transition={{ type: "spring", stiffness: 420, damping: 32 }}
                 role={item.tone === "error" ? "alert" : "status"}
-                className="pointer-events-auto flex items-start gap-3 rounded-[20px] border border-burgundy/15 bg-white p-4 text-wine-ink shadow-admin-lift"
+                className="pointer-events-auto flex items-start gap-3 rounded-[20px] border border-felt/15 bg-white p-4 text-ink shadow-admin-lift"
               >
                 <span
-                  className={`grid size-9 shrink-0 place-items-center rounded-full ${item.tone === "info" ? "bg-sidebar text-white" : "bg-burgundy/10 text-burgundy"}`}
+                  className={`grid size-9 shrink-0 place-items-center rounded-full ${item.tone === "info" ? "bg-sidebar text-white" : "bg-felt/10 text-felt"}`}
                 >
                   <Icon aria-hidden className="size-4.5" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-bold">{item.title}</p>
-                  {item.description && <p className="mt-0.5 text-xs text-wine-ink/60">{item.description}</p>}
+                  {item.description && <p className="mt-0.5 text-xs text-ink/60">{item.description}</p>}
                 </div>
                 <button
                   type="button"
                   aria-label="Dismiss"
                   onClick={() => dismiss(item.id)}
-                  className="grid size-7 shrink-0 place-items-center rounded-full text-wine-ink/50 outline-none hover:bg-burgundy/8 focus-visible:ring-2 focus-visible:ring-burgundy"
+                  className="grid size-7 shrink-0 place-items-center rounded-full text-ink/50 outline-none hover:bg-felt/8 focus-visible:ring-2 focus-visible:ring-felt"
                 >
                   <X aria-hidden className="size-4" />
                 </button>

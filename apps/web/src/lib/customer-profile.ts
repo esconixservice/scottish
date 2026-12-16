@@ -8,7 +8,7 @@ export interface CustomerProfile {
   phone: string;
 }
 
-const STORAGE_KEY = "district8.customer";
+const STORAGE_KEY = "scottish.customer";
 const listeners = new Set<() => void>();
 let cachedRaw: string | null = null;
 let cachedProfile: CustomerProfile | null = null;

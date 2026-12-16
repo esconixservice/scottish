@@ -1,6 +1,6 @@
 "use client";
 
-import { formatSlotRange } from "@district-viii/shared";
+import { formatSlotRange, UNIT_TYPE_LABELS } from "@scottish/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Check, CheckCheck, Volume2, VolumeX } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -207,11 +207,11 @@ export function NotificationBell() {
           unlockSound();
           setOpen((value) => !value);
         }}
-        className="relative grid size-11 place-items-center rounded-full border border-white/15 bg-sidebar text-white shadow-admin-lift outline-none transition hover:bg-burgundy-bright focus-visible:ring-2 focus-visible:ring-burgundy focus-visible:ring-offset-2 sm:size-12"
+        className="relative grid size-11 place-items-center rounded-full border border-white/15 bg-sidebar text-white shadow-admin-lift outline-none transition hover:bg-felt-bright focus-visible:ring-2 focus-visible:ring-felt focus-visible:ring-offset-2 sm:size-12"
       >
         <Bell aria-hidden className="size-5" />
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-white px-1 text-[10px] font-extrabold text-burgundy ring-2 ring-burgundy">
+          <span className="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-white px-1 text-[10px] font-extrabold text-felt ring-2 ring-felt">
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         )}
@@ -221,18 +221,18 @@ export function NotificationBell() {
         <section
           id="admin-notification-panel"
           aria-label="Booking notifications"
-          className="fixed top-[calc(env(safe-area-inset-top,0px)+68px)] right-3 flex max-h-[calc(100dvh-7rem)] w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-burgundy/10 bg-white text-wine-ink shadow-admin-lift md:top-[88px] md:right-8"
+          className="fixed top-[calc(env(safe-area-inset-top,0px)+68px)] right-3 flex max-h-[calc(100dvh-7rem)] w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-felt/10 bg-white text-ink shadow-admin-lift md:top-[88px] md:right-8"
         >
-          <header className="flex shrink-0 items-center justify-between gap-3 border-b border-burgundy/10 px-4 py-3">
+          <header className="flex shrink-0 items-center justify-between gap-3 border-b border-felt/10 px-4 py-3">
             <div>
               <h2 className="font-bold">Notifications</h2>
-              <p className="text-xs text-wine-ink/50">{unreadCount} unread booking{unreadCount === 1 ? "" : "s"}</p>
+              <p className="text-xs text-ink/50">{unreadCount} unread booking{unreadCount === 1 ? "" : "s"}</p>
             </div>
             <button
               type="button"
               onClick={() => markAllRead.mutate()}
               disabled={unreadCount === 0 || markAllRead.isPending}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold text-burgundy outline-none hover:bg-burgundy/5 focus-visible:ring-2 focus-visible:ring-burgundy disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold text-felt outline-none hover:bg-felt/5 focus-visible:ring-2 focus-visible:ring-felt disabled:opacity-40"
             >
               <CheckCheck aria-hidden className="size-4" /> Mark all read
             </button>
@@ -240,19 +240,19 @@ export function NotificationBell() {
 
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {notifications.isPending ? (
-              <p className="px-4 py-8 text-center text-sm text-wine-ink/50">Loading notifications…</p>
+              <p className="px-4 py-8 text-center text-sm text-ink/50">Loading notifications…</p>
             ) : items.length === 0 ? (
               <div className="px-4 py-9 text-center">
-                <Bell aria-hidden className="mx-auto size-7 text-burgundy/35" />
+                <Bell aria-hidden className="mx-auto size-7 text-felt/35" />
                 <p className="mt-2 font-bold">You’re all caught up</p>
-                <p className="mt-1 text-sm text-wine-ink/50">New booking notifications will appear here.</p>
+                <p className="mt-1 text-sm text-ink/50">New booking notifications will appear here.</p>
               </div>
             ) : (
-              <ul className="divide-y divide-burgundy/8">
+              <ul className="divide-y divide-felt/8">
                 {items.map((item) => (
-                  <li key={item.id} className={item.isRead ? "bg-white" : "bg-burgundy/[0.045]"}>
+                  <li key={item.id} className={item.isRead ? "bg-white" : "bg-felt/[0.045]"}>
                     <div className="flex items-start gap-3 px-4 py-3">
-                      <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${item.isRead ? "bg-wine-ink/20" : "bg-burgundy-bright"}`} />
+                      <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${item.isRead ? "bg-ink/20" : "bg-felt-bright"}`} />
                       <button
                         type="button"
                         onClick={() => {
@@ -263,13 +263,13 @@ export function NotificationBell() {
                         className="min-w-0 flex-1 text-left outline-none focus-visible:underline"
                       >
                         <span className="block text-sm font-extrabold">{item.title}</span>
-                        <span className="mt-0.5 block text-sm font-semibold text-wine-ink/80">
-                          {item.booking.customerName} · {item.booking.unitType === "pool" ? "8 Ball Pool" : item.booking.unitType.toUpperCase()} · {item.booking.unitName}
+                        <span className="mt-0.5 block text-sm font-semibold text-ink/80">
+                          {item.booking.customerName} · {UNIT_TYPE_LABELS[item.booking.unitType]} · {item.booking.unitName}
                         </span>
-                        <span className="mt-0.5 block text-xs text-wine-ink/60">
+                        <span className="mt-0.5 block text-xs text-ink/60">
                           {businessDate(item.booking.businessDate)} · {formatSlotRange(item.booking.startHour, item.booking.durationHours)}
                         </span>
-                        <span className="mt-1 block text-[11px] text-wine-ink/45">
+                        <span className="mt-1 block text-[11px] text-ink/45">
                           Ref {item.bookingId.slice(-6).toUpperCase()} · {item.booking.status} · {CREATED_TIME.format(new Date(item.createdAt))}
                         </span>
                       </button>
@@ -279,7 +279,7 @@ export function NotificationBell() {
                           aria-label="Mark notification as read"
                           title="Mark as read"
                           onClick={() => markRead.mutate(item.id)}
-                          className="grid size-8 shrink-0 place-items-center rounded-full text-burgundy outline-none hover:bg-burgundy/10 focus-visible:ring-2 focus-visible:ring-burgundy"
+                          className="grid size-8 shrink-0 place-items-center rounded-full text-felt outline-none hover:bg-felt/10 focus-visible:ring-2 focus-visible:ring-felt"
                         >
                           <Check aria-hidden className="size-4" />
                         </button>
@@ -290,12 +290,12 @@ export function NotificationBell() {
               </ul>
             )}
           </div>
-          <footer className="shrink-0 border-t border-burgundy/10 bg-white px-4 py-2.5">
+          <footer className="shrink-0 border-t border-felt/10 bg-white px-4 py-2.5">
             <div className="mb-2 flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => void toggleSound()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-burgundy/5 px-2.5 py-2 text-xs font-bold text-burgundy outline-none hover:bg-burgundy/10 focus-visible:ring-2 focus-visible:ring-burgundy"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-felt/5 px-2.5 py-2 text-xs font-bold text-felt outline-none hover:bg-felt/10 focus-visible:ring-2 focus-visible:ring-felt"
               >
                 {soundEnabled ? <VolumeX aria-hidden className="size-4" /> : <Volume2 aria-hidden className="size-4" />}
                 {soundEnabled ? "Mute sound" : "Enable sound"}
@@ -304,21 +304,21 @@ export function NotificationBell() {
                 type="button"
                 onClick={() => void togglePush()}
                 disabled={!pushEnabled && (!pushSupported || pushConfig.isPending || !pushConfig.data?.vapidPublicKey)}
-                className="rounded-lg bg-burgundy/5 px-2.5 py-2 text-xs font-bold text-burgundy outline-none hover:bg-burgundy/10 focus-visible:ring-2 focus-visible:ring-burgundy disabled:opacity-40"
+                className="rounded-lg bg-felt/5 px-2.5 py-2 text-xs font-bold text-felt outline-none hover:bg-felt/10 focus-visible:ring-2 focus-visible:ring-felt disabled:opacity-40"
               >
                 {pushEnabled ? "Disable device push" : "Enable device push"}
               </button>
             </div>
-            {featureMessage && <p role="status" className="mb-2 text-xs text-wine-ink/55">{featureMessage}</p>}
-            {!pushSupported && <p className="mb-2 text-xs text-wine-ink/55">Device push is not supported in this browser.</p>}
-            {pushConfig.data && !pushConfig.data.vapidPublicKey && <p className="mb-2 text-xs text-wine-ink/55">Device push is not configured on this server.</p>}
+            {featureMessage && <p role="status" className="mb-2 text-xs text-ink/55">{featureMessage}</p>}
+            {!pushSupported && <p className="mb-2 text-xs text-ink/55">Device push is not supported in this browser.</p>}
+            {pushConfig.data && !pushConfig.data.vapidPublicKey && <p className="mb-2 text-xs text-ink/55">Device push is not configured on this server.</p>}
             <button
               type="button"
               onClick={() => {
                 setOpen(false);
                 router.push("/admin/bookings");
               }}
-              className="inline-flex min-h-8 items-center rounded-lg px-1 text-xs font-bold text-burgundy underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-burgundy"
+              className="inline-flex min-h-8 items-center rounded-lg px-1 text-xs font-bold text-felt underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-felt"
             >
               Open bookings
             </button>

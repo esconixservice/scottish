@@ -1,4 +1,4 @@
-import type { BookingDto } from "@district-viii/shared";
+import type { BookingDto } from "@scottish/shared";
 import * as webpush from "web-push";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { startTestMongo, type TestMongo } from "../../test/mongo";
@@ -8,6 +8,7 @@ import { deliverBookingPush } from "./web-push";
 
 const booking: BookingDto = {
   id: "000000000000000000000101",
+  code: "SC-1234",
   unitId: "000000000000000000000102",
   unitName: "PS5 1",
   unitType: "ps5",
@@ -19,11 +20,13 @@ const booking: BookingDto = {
   customerName: "Test Customer",
   customerPhone: "9876543210",
   pricePerHour: null,
-  estimatedAmount: null,
+  amount: null,
   status: "pending",
   source: "online",
   rejectionReason: null,
-  approvedAt: null,
+  confirmedAt: null,
+  holdExpiresAt: null,
+  payment: null,
   createdAt: "2026-10-29T10:00:00.000Z",
   updatedAt: "2026-10-29T10:00:00.000Z",
 };

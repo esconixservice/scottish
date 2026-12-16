@@ -1,46 +1,47 @@
-export type StatusPillVariant = "available" | "full" | "busy" | "booked" | "maintenance";
+export type StatusPillVariant = "available" | "full" | "busy" | "booked" | "held" | "maintenance";
 
 const LABELS: Record<StatusPillVariant, string> = {
-  available: "Available",
+  available: "Free",
   full: "Full",
-  busy: "Busy",
+  busy: "In play",
   booked: "Booked",
+  held: "Held",
   maintenance: "Maintenance",
 };
 
 const STYLES: Record<StatusPillVariant, string> = {
-  available: "bg-white text-burgundy",
-  full: "bg-ink text-white",
-  busy: "bg-burgundy-bright text-white",
-  booked: "bg-ink text-white",
-  maintenance: "border border-white/20 bg-ink/60 text-blush",
+  available: "bg-felt/18 text-felt-bright ring-1 ring-felt/50",
+  full: "bg-text/8 text-muted",
+  busy: "bg-ink/70 text-yellow ring-1 ring-yellow/40",
+  booked: "bg-text/8 text-muted",
+  held: "bg-ink/70 text-text ring-1 ring-text/20",
+  maintenance: "bg-ink/60 text-muted ring-1 ring-text/15",
+};
+
+const DOTS: Partial<Record<StatusPillVariant, string>> = {
+  available: "bg-felt-bright",
+  busy: "bg-yellow",
 };
 
 interface StatusPillProps {
   variant: StatusPillVariant;
-  /** Overrides the default label, e.g. "Busy · 12:04". */
+  /** Overrides the default label, e.g. "In play · 12:04". */
   label?: string;
-  /** "sm" fits narrow cards such as the unit picker. */
   size?: "md" | "sm";
 }
 
 export function StatusPill({ variant, label, size = "md" }: StatusPillProps) {
-  const pulsing = variant === "available" || variant === "busy";
-
+  const dot = DOTS[variant];
   return (
     <span
-      className={`inline-flex shrink-0 items-center rounded-full font-bold whitespace-nowrap uppercase tabular-nums ${
-        size === "sm" ? "gap-1 px-2 py-0.5 text-[9.5px] tracking-[0.06em]" : "gap-1.5 px-3 py-1 text-[11px] tracking-[0.12em]"
+      className={`inline-flex shrink-0 items-center rounded-full font-bold whitespace-nowrap tabular-nums ${
+        size === "sm" ? "gap-1 px-2 py-0.5 text-[10px]" : "gap-1.5 px-2.5 py-1 text-[11px]"
       } ${STYLES[variant]}`}
     >
-      {pulsing && (
-        <span aria-hidden className="relative flex size-2">
-          <span
-            className={`absolute inset-0 rounded-full motion-safe:animate-ping-soft ${variant === "available" ? "bg-burgundy-bright" : "bg-white"}`}
-          />
-          <span
-            className={`relative size-2 rounded-full motion-safe:animate-dot-pulse ${variant === "available" ? "bg-burgundy-bright" : "bg-white"}`}
-          />
+      {dot && (
+        <span aria-hidden className="relative flex size-1.5">
+          <span className={`absolute inset-0 rounded-full motion-safe:animate-ping-soft ${dot}`} />
+          <span className={`relative size-1.5 rounded-full ${dot}`} />
         </span>
       )}
       {label ?? LABELS[variant]}

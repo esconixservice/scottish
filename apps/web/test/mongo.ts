@@ -11,7 +11,7 @@ export interface TestMongo {
  * MONGOMS_SYSTEM_BINARY to point mongodb-memory-server at a local mongod.
  */
 export async function startTestMongo(suite: string): Promise<TestMongo> {
-  const dbName = `district8_test_${suite}_${process.pid}`;
+  const dbName = `scottish_test_${suite}_${process.pid}`;
   const external = process.env.MONGO_TEST_URI;
   if (external) {
     return { uri: `${external.replace(/\/[^/]*$/, "")}/${dbName}`, stop: () => Promise.resolve() };

@@ -2,7 +2,7 @@ import { requireAdmin } from "@/server/auth";
 import { now } from "@/server/clock";
 import { json, parseQuery, route } from "@/server/http";
 import { liveRevision } from "@/server/live";
-import { pendingCreatedSince } from "@/server/services/bookings";
+import { newActivitySince } from "@/server/services/bookings";
 import { liveQuerySchema } from "@/server/validation";
 
 /**
@@ -15,7 +15,7 @@ export const GET = route(async (request) => {
   const serverTime = now();
   const [revision, newRequests] = await Promise.all([
     liveRevision(),
-    since ? pendingCreatedSince(new Date(since)) : Promise.resolve([]),
+    since ? newActivitySince(new Date(since)) : Promise.resolve([]),
   ]);
   return json({ revision, newRequests, serverTime: serverTime.toISOString() });
 });

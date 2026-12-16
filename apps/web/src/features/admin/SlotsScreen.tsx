@@ -9,7 +9,7 @@ import {
   type SlotDto,
   type SlotState,
   type UnitType,
-} from "@district-viii/shared";
+} from "@scottish/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Ban, Settings } from "lucide-react";
@@ -23,13 +23,13 @@ import { errorMessage } from "@/lib/api-error";
 import { useAdminToday } from "./use-admin-today";
 
 const CELL_STYLE: Record<SlotState | "blocked", string> = {
-  available: "border-burgundy/20 bg-white text-wine-ink hover:border-burgundy hover:shadow-admin-lift",
-  pending: "border-burgundy bg-white text-burgundy",
-  booked: "border-transparent bg-burgundy text-white",
-  busy: "border-transparent bg-burgundy/12 text-burgundy",
-  maintenance: "border-transparent bg-wine-ink/8 text-wine-ink/50",
-  past: "border-transparent bg-wine-ink/4 text-wine-ink/30",
-  blocked: "border-dashed border-burgundy bg-burgundy/6 text-burgundy hover:bg-burgundy/10",
+  available: "border-felt/20 bg-white text-ink hover:border-felt hover:shadow-admin-lift",
+  pending: "border-felt bg-white text-felt",
+  booked: "border-transparent bg-felt text-white",
+  busy: "border-transparent bg-felt/12 text-felt",
+  maintenance: "border-transparent bg-ink/8 text-ink/50",
+  past: "border-transparent bg-ink/4 text-ink/30",
+  blocked: "border-dashed border-felt bg-felt/6 text-felt hover:bg-felt/10",
 };
 
 const CELL_LABEL: Record<SlotState | "blocked", string> = {
@@ -47,7 +47,7 @@ type Editing = { kind: "block"; slot: SlotDto } | { kind: "blocked"; blocked: Bl
 export function SlotsScreen() {
   const { today, settings } = useAdminToday();
   const [pickedDate, setPickedDate] = useState<IsoDate | null>(null);
-  const [type, setType] = useState<UnitType>("pool");
+  const [type, setType] = useState<UnitType>("snooker");
   const [unitId, setUnitId] = useState("");
   const [editing, setEditing] = useState<Editing | null>(null);
   const date = pickedDate ?? today;
@@ -88,7 +88,9 @@ export function SlotsScreen() {
                 setUnitId("");
               }}
               options={[
-                { value: "pool", label: "8 Ball Pool" },
+                { value: "snooker", label: "Snooker" },
+                { value: "snooker", label: "Snooker" },
+                { value: "pool", label: "Pool" },
                 { value: "ps5", label: "PS5" },
               ]}
             />
@@ -111,11 +113,11 @@ export function SlotsScreen() {
                 ))}
               </div>
             ) : availability.isError ? (
-              <p role="alert" className="text-sm font-semibold text-burgundy">
+              <p role="alert" className="text-sm font-semibold text-felt">
                 {errorMessage(availability.error)}
               </p>
             ) : !active ? (
-              <p className="text-sm text-wine-ink/60">No active units of this type.</p>
+              <p className="text-sm text-ink/60">No active units of this type.</p>
             ) : (
               <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6" aria-label={`Half-hour slots for ${active.unit.name}`}>
                 {active.slots.map((slot, index) => {
@@ -134,7 +136,7 @@ export function SlotsScreen() {
                         disabled={!clickable}
                         onClick={() => setEditing(block ? { kind: "blocked", blocked: block } : { kind: "block", slot })}
                         aria-label={`${formatSlotRange(slot.startHour, SLOT_STEP_HOURS)}: ${CELL_LABEL[state]}${block ? `, ${block.reason}` : ""}`}
-                        className={`flex h-20 w-full flex-col items-start justify-between rounded-2xl border p-3 text-left transition-[box-shadow,border-color,background-color,transform] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-burgundy active:scale-[0.97] disabled:cursor-default disabled:active:scale-100 ${CELL_STYLE[state]}`}
+                        className={`flex h-20 w-full flex-col items-start justify-between rounded-2xl border p-3 text-left transition-[box-shadow,border-color,background-color,transform] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-felt active:scale-[0.97] disabled:cursor-default disabled:active:scale-100 ${CELL_STYLE[state]}`}
                       >
                         <span className="text-sm font-extrabold">{formatHour(slot.startHour)}</span>
                         <span className="w-full truncate text-[11px] font-semibold opacity-80">{block ? block.reason : CELL_LABEL[state]}</span>
@@ -158,7 +160,7 @@ export function SlotsScreen() {
                 ["Booking window", `${settings.bookingWindowDays} days`],
               ].map(([term, value]) => (
                 <div key={term} className="flex justify-between">
-                  <dt className="text-wine-ink/60">{term}</dt>
+                  <dt className="text-ink/60">{term}</dt>
                   <dd className="font-bold">{value}</dd>
                 </div>
               ))}
@@ -168,7 +170,7 @@ export function SlotsScreen() {
           )}
           <Link
             href="/admin/settings"
-            className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-burgundy underline-offset-4 hover:underline"
+            className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-felt underline-offset-4 hover:underline"
           >
             <Settings aria-hidden className="size-4" />
             Edit in settings
@@ -263,7 +265,7 @@ function SlotForm({ editing, unitId, date, onDone }: { editing: Editing; unitId:
         data-autofocus
       />
       {error && (
-        <p role="alert" className="rounded-2xl bg-burgundy/8 px-4 py-2.5 text-sm font-semibold text-burgundy">
+        <p role="alert" className="rounded-2xl bg-felt/8 px-4 py-2.5 text-sm font-semibold text-felt">
           {errorMessage(error)}
         </p>
       )}

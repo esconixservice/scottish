@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { AdminDto } from "@district-viii/shared";
+import type { AdminDto } from "@scottish/shared";
 import bcrypt from "bcryptjs";
 import { jwtVerify, SignJWT } from "jose";
 import type { NextRequest, NextResponse } from "next/server";
@@ -29,7 +29,7 @@ function toAdminDto(admin: Pick<AdminRecord, "_id" | "email" | "name">): AdminDt
 
 export async function login(email: string, password: string): Promise<{ admin: AdminDto; token: string; maxAge: number }> {
   const admin = await AdminModel.findOne({ email }).select("+passwordHash").lean<AdminRecord>().exec();
-  dummyHash ??= hashPassword("district-viii-timing-guard");
+  dummyHash ??= hashPassword("scottish-club-timing-guard");
   const valid = await bcrypt.compare(password, admin?.passwordHash ?? (await dummyHash));
   if (!admin || !valid) throw unauthorized("Invalid email or password");
 

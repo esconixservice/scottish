@@ -10,8 +10,8 @@ interface MongoCache {
 }
 
 /** Survives hot reloads in dev and warm invocations on Vercel, so each instance connects once. */
-const globalCache = globalThis as typeof globalThis & { __district8Mongo?: MongoCache };
-const cache: MongoCache = (globalCache.__district8Mongo ??= { uri: null, promise: null });
+const globalCache = globalThis as typeof globalThis & { __scottishMongo?: MongoCache };
+const cache: MongoCache = (globalCache.__scottishMongo ??= { uri: null, promise: null });
 
 async function connectAndPrepare(uri: string): Promise<typeof mongoose> {
   const connection = await mongoose.connect(uri, {

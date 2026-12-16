@@ -1,6 +1,6 @@
 "use client";
 
-import { businessDateOf, type IsoDate, type SettingsDto } from "@district-viii/shared";
+import { businessDateOf, type IsoDate, type SettingsDto } from "@scottish/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useNow } from "@/hooks/use-now";
 import { adminApi, adminKeys } from "@/lib/admin-api";

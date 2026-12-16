@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { ApiErrorBody } from "@district-viii/shared";
+import type { ApiErrorBody } from "@scottish/shared";
 import { Error as MongooseError, isValidObjectId } from "mongoose";
 import { connection, type NextRequest, NextResponse } from "next/server";
 import { ZodError, type ZodType } from "zod";
@@ -16,6 +16,8 @@ const STATUS_TEXT: Record<number, string> = {
   409: "Conflict",
   429: "Too Many Requests",
   500: "Internal Server Error",
+  502: "Bad Gateway",
+  503: "Service Unavailable",
 };
 
 export class HttpError extends Error {
@@ -33,6 +35,8 @@ export const unauthorized = (message = "Unauthorized") => new HttpError(401, mes
 export const forbidden = (message: string) => new HttpError(403, message);
 export const notFound = (message: string) => new HttpError(404, message);
 export const conflict = (message: string) => new HttpError(409, message);
+export const badGateway = (message: string) => new HttpError(502, message);
+export const serviceUnavailable = (message: string) => new HttpError(503, message);
 
 export function isDuplicateKeyError(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === 11000;

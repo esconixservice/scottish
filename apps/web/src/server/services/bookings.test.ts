@@ -1,4 +1,4 @@
-import { addDays, businessDateOf } from "@district-viii/shared";
+import { addDays, businessDateOf } from "@scottish/shared";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { startTestMongo, type TestMongo } from "../../../test/mongo";
 import { connectDb, disconnectDb } from "../db";
@@ -10,7 +10,7 @@ import {
   markAllAdminNotificationsRead,
   recordAdminBookingNotification,
 } from "./admin-notifications";
-import { approveBooking, cancelBooking, createBooking, rejectBooking, SLOT_TAKEN_MESSAGE } from "./bookings";
+import { bookingForCustomer, cancelBooking, confirmBooking, createBooking, lookupBookings, rejectBooking, SLOT_TAKEN_MESSAGE } from "./bookings";
 import { clearSettingsCache, getSettings, updateSettings } from "./settings";
 
 describe("bookings service (double-booking protection)", () => {
@@ -84,15 +84,15 @@ describe("bookings service (double-booking protection)", () => {
     const second = await createBooking(request(21), "online");
     expect(second.status).toBe("pending");
 
-    await cancelBooking(second.id, { phone: "9876543210" });
+    await cancelBooking(second.id);
     expect((await AdminBookingNotificationModel.findOne({ bookingId: second.id }).lean().exec())?.booking.status).toBe("cancelled");
     await expect(createBooking(request(21), "online")).resolves.toMatchObject({ status: "pending" });
   });
 
-  it("auto-approves walk-ins and still blocks a second hold", async () => {
+  it("auto-confirms walk-ins and still blocks a second hold", async () => {
     const walkIn = await createBooking(request(22), "walk-in");
-    expect(walkIn.status).toBe("approved");
-    expect(walkIn.approvedAt).not.toBeNull();
+    expect(walkIn.status).toBe("confirmed");
+    expect(walkIn.confirmedAt).not.toBeNull();
     await expectHttpError(createBooking(request(22), "online"), 409);
   });
 
@@ -113,28 +113,25 @@ describe("bookings service (double-booking protection)", () => {
     expect(await AdminBookingNotificationModel.countDocuments({ bookingId: poolBooking.id })).toBe(1);
   });
 
-  it("uses the current hourly gaming rate times the booked length and preserves historical estimates", async () => {
+  it("prices 1 hour at the hourly rate and 30 minutes at half, and keeps historical prices", async () => {
     const previousSettings = await getSettings();
     try {
-      await updateSettings({ ps5PricePerHour: 100, poolPricePerHour: 10 });
+      await updateSettings({ hourlyRates: { ps5: 100, pool: 10 } });
       const firstPs5 = await createBooking({ ...request(18), unitId: ps5UnitId }, "online");
-      expect(firstPs5).toMatchObject({ pricePerHour: 100, estimatedAmount: 100, durationHours: 1 });
-      const approved = await approveBooking(firstPs5.id);
-      expect(approved).toMatchObject({ status: "approved", pricePerHour: 100, estimatedAmount: 100 });
+      expect(firstPs5).toMatchObject({ pricePerHour: 100, amount: 100, durationHours: 1 });
+      const confirmed = await confirmBooking(firstPs5.id);
+      expect(confirmed).toMatchObject({ status: "confirmed", pricePerHour: 100, amount: 100 });
 
-      await updateSettings({ ps5PricePerHour: 40 });
+      await updateSettings({ hourlyRates: { ps5: 40 } });
       const halfHourPs5 = await createBooking({ ...request(20), durationHours: 0.5, unitId: ps5UnitId }, "online");
       const pool = await createBooking(request(18), "walk-in");
-      expect(halfHourPs5).toMatchObject({ pricePerHour: 40, estimatedAmount: 20, durationHours: 0.5 });
-      expect(pool).toMatchObject({ pricePerHour: 10, estimatedAmount: 10, status: "approved" });
+      expect(halfHourPs5).toMatchObject({ pricePerHour: 40, amount: 20, durationHours: 0.5 });
+      expect(pool).toMatchObject({ pricePerHour: 10, amount: 10, status: "confirmed" });
 
       const savedHistoricalBooking = await BookingModel.findById(firstPs5.id).lean().exec();
-      expect(savedHistoricalBooking).toMatchObject({ pricePerHour: 100, estimatedAmount: 100 });
+      expect(savedHistoricalBooking).toMatchObject({ pricePerHour: 100, amount: 100 });
     } finally {
-      await updateSettings({
-        ps5PricePerHour: previousSettings.ps5PricePerHour,
-        poolPricePerHour: previousSettings.poolPricePerHour,
-      });
+      await updateSettings({ hourlyRates: previousSettings.hourlyRates });
     }
   });
 
@@ -164,29 +161,17 @@ describe("bookings service (double-booking protection)", () => {
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
   });
 
-  it("guards against bookings made before half-hour slots (no cells yet)", async () => {
-    const unit = await UnitModel.findById(unitId).lean().exec();
-    await BookingModel.collection.insertOne({
-      unitId: unit!._id,
-      unitType: "pool",
-      businessDate: tomorrow,
-      startHour: 20,
-      durationHours: 1,
-      startsAt: new Date(),
-      customerName: "Legacy",
-      customerPhone: "9876543210",
-      status: "approved",
-      source: "online",
-    });
-    await expectHttpError(createBooking({ ...request(20.5), durationHours: 0.5 }, "online"), 409);
-    await expect(createBooking({ ...request(21), durationHours: 0.5 }, "online")).resolves.toMatchObject({ startHour: 21 });
-  });
-
   it("refuses a 1-hour booking that would run past closing and defaults old clients to 1 hour", async () => {
-    // Default hours close at 4 AM, so 3:30 only has room for 30 minutes.
-    await expectHttpError(createBooking({ ...request(3.5), durationHours: 1 }, "online"), 400);
-    await expect(createBooking({ ...request(3.5), durationHours: 0.5 }, "online")).resolves.toMatchObject({ durationHours: 0.5 });
-    await expect(createBooking(request(2), "online")).resolves.toMatchObject({ durationHours: 1 });
+    // Default hours are 11 AM to 1 AM, so 12:30 AM only has room for 30 minutes.
+    await expectHttpError(createBooking({ ...request(0.5), durationHours: 1 }, "online"), 400);
+    await expect(createBooking({ ...request(0.5), durationHours: 0.5 }, "online")).resolves.toMatchObject({ durationHours: 0.5 });
+    // Midnight belongs to the previous business date (12:30 is taken above, so 30 min fits).
+    await expect(createBooking({ ...request(0), durationHours: 0.5 }, "online")).resolves.toMatchObject({ startHour: 0 });
+    // No duration sent: defaults to 1 hour.
+    await expect(createBooking(request(23), "online")).resolves.toMatchObject({ durationHours: 1 });
+    // 2 AM is after closing; 10:30 AM is before opening.
+    await expectHttpError(createBooking(request(2), "online"), 400);
+    await expectHttpError(createBooking(request(10.5), "online"), 400);
   });
 
   it("keeps a saved booking successful if push configuration or delivery fails", async () => {
@@ -241,9 +226,14 @@ describe("bookings service (double-booking protection)", () => {
     await expectHttpError(createBooking({ ...request(20), businessDate: addDays(tomorrow, 5) }, "online"), 400);
   });
 
-  it("refuses a customer cancel with the wrong phone", async () => {
+  it("gives every booking a code and finds it only by phone AND code", async () => {
     const booking = await createBooking(request(23), "online");
-    const error = await expectHttpError(cancelBooking(booking.id, { phone: "9000000000" }), 403);
-    expect(error.message).toContain("different phone number");
+    expect(booking.code).toMatch(/^SC-\d{4}$/);
+    await expect(lookupBookings(booking.customerPhone, booking.code)).resolves.toMatchObject([{ id: booking.id }]);
+    const otherCode = booking.code === "SC-1000" ? "SC-1001" : "SC-1000";
+    await expect(lookupBookings(booking.customerPhone, otherCode)).resolves.toEqual([]);
+    await expect(lookupBookings("9000000000", booking.code)).resolves.toEqual([]);
+    await expect(bookingForCustomer(booking.id, booking.code)).resolves.toMatchObject({ id: booking.id });
+    await expectHttpError(bookingForCustomer(booking.id, otherCode), 404);
   });
 });

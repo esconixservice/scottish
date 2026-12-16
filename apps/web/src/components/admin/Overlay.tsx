@@ -37,7 +37,7 @@ function Panel({ onClose, title, description, children, footer, variant }: Overl
         type="button"
         tabIndex={-1}
         aria-label="Close"
-        className="absolute inset-0 bg-wine-ink/40 backdrop-blur-sm"
+        className="absolute inset-0 bg-ink/40 backdrop-blur-sm"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -50,7 +50,7 @@ function Panel({ onClose, title, description, children, footer, variant }: Overl
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className={`relative flex flex-col bg-white text-wine-ink shadow-admin-lift outline-none ${
+        className={`relative flex flex-col bg-white text-ink shadow-admin-lift outline-none ${
           drawer ? "h-full w-full max-w-md rounded-l-card" : "max-h-[90dvh] w-full max-w-lg rounded-card"
         }`}
         initial={drawer ? { x: "100%" } : { opacity: 0, scale: 0.94, y: 12 }}
@@ -58,13 +58,13 @@ function Panel({ onClose, title, description, children, footer, variant }: Overl
         exit={drawer ? { x: "100%" } : { opacity: 0, scale: 0.96, y: 8 }}
         transition={{ type: "spring", stiffness: 380, damping: 34 }}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-burgundy/10 px-6 pt-6 pb-4">
+        <div className="flex items-start justify-between gap-4 border-b border-felt/10 px-6 pt-6 pb-4">
           <div>
-            <h2 id={titleId} className="-skew-x-8 font-display text-2xl leading-none">
+            <h2 id={titleId} className="font-display text-2xl leading-none">
               {title}
             </h2>
             {description && (
-              <p id={descriptionId} className="mt-1.5 text-sm text-wine-ink/60">
+              <p id={descriptionId} className="mt-1.5 text-sm text-ink/60">
                 {description}
               </p>
             )}
@@ -73,13 +73,13 @@ function Panel({ onClose, title, description, children, footer, variant }: Overl
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="grid size-9 shrink-0 place-items-center rounded-full text-wine-ink/60 transition-colors outline-none hover:bg-burgundy/8 hover:text-wine-ink focus-visible:ring-2 focus-visible:ring-burgundy"
+            className="grid size-9 shrink-0 place-items-center rounded-full text-ink/60 transition-colors outline-none hover:bg-felt/8 hover:text-ink focus-visible:ring-2 focus-visible:ring-felt"
           >
             <X aria-hidden className="size-5" />
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-burgundy/10 px-6 py-4">{footer}</div>}
+        {footer && <div className="flex justify-end gap-2 border-t border-felt/10 px-6 py-4">{footer}</div>}
       </motion.div>
     </div>
   );

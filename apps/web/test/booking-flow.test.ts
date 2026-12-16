@@ -4,7 +4,7 @@ import {
   type AvailabilityDto,
   type BookingDto,
   businessDateOf,
-} from "@district-viii/shared";
+} from "@scottish/shared";
 import { NextRequest } from "next/server";
 import * as webpush from "web-push";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -35,14 +35,15 @@ describe("booking flow through the API routes", () => {
   let mongo: TestMongo;
   let unitId: string;
   let cookie: string;
-  const date = addDays(businessDateOf(new Date(), { openHour: 12, closeHour: 4, slotDurationHours: 1 }), 1);
+  const date = addDays(businessDateOf(new Date(), { openHour: 11, closeHour: 1, slotDurationHours: 1 }), 1);
 
   // Route modules are imported after the environment is set.
   let routes: {
     bookings: typeof import("@/app/api/bookings/route");
-    approve: typeof import("@/app/api/bookings/[id]/approve/route");
+    confirm: typeof import("@/app/api/bookings/[id]/confirm/route");
     cancel: typeof import("@/app/api/bookings/[id]/cancel/route");
-    byPhone: typeof import("@/app/api/bookings/by-phone/[phone]/route");
+    one: typeof import("@/app/api/bookings/[id]/route");
+    lookup: typeof import("@/app/api/bookings/lookup/route");
     availability: typeof import("@/app/api/availability/route");
     login: typeof import("@/app/api/auth/login/route");
     settings: typeof import("@/app/api/admin/settings/route");
@@ -75,9 +76,10 @@ describe("booking flow through the API routes", () => {
 
     routes = {
       bookings: await import("@/app/api/bookings/route"),
-      approve: await import("@/app/api/bookings/[id]/approve/route"),
+      confirm: await import("@/app/api/bookings/[id]/confirm/route"),
       cancel: await import("@/app/api/bookings/[id]/cancel/route"),
-      byPhone: await import("@/app/api/bookings/by-phone/[phone]/route"),
+      one: await import("@/app/api/bookings/[id]/route"),
+      lookup: await import("@/app/api/bookings/lookup/route"),
       availability: await import("@/app/api/availability/route"),
       login: await import("@/app/api/auth/login/route"),
       settings: await import("@/app/api/admin/settings/route"),
@@ -94,7 +96,7 @@ describe("booking flow through the API routes", () => {
     await mongo?.stop();
   });
 
-  it("creates a pending booking, blocks duplicates, and lets an admin approve it", async () => {
+  it("creates a pending booking, blocks duplicates, and lets an admin confirm it", async () => {
     const liveBefore = (await (await routes.live.GET(req("/api/live"), {})).json()) as { revision: number };
 
     // 1. Customer requests a slot.
@@ -106,7 +108,9 @@ describe("booking flow through the API routes", () => {
       {},
     );
     expect(created.status).toBe(201);
-    const booking = (await created.json()) as BookingDto;
+    const createdBody = (await created.json()) as { booking: BookingDto; checkout: unknown };
+    expect(createdBody.checkout).toBeNull();
+    const booking = createdBody.booking;
     expect(booking).toMatchObject({ status: "pending", unitName: "Table 1", customerPhone: "9846012345", startHour: 20 });
     expect(await slotState(20)).toBe("pending");
 
@@ -126,7 +130,7 @@ describe("booking flow through the API routes", () => {
     expect((await conflict.json()) as ApiErrorBody).toMatchObject({ statusCode: 409, error: "Conflict", path: "/api/bookings" });
 
     // 3. Admin routes are guarded.
-    const anonymous = await routes.approve.PATCH(req(`/api/bookings/${booking.id}/approve`, { method: "PATCH" }), params({ id: booking.id }));
+    const anonymous = await routes.confirm.PATCH(req(`/api/bookings/${booking.id}/confirm`, { method: "PATCH" }), params({ id: booking.id }));
     expect(anonymous.status).toBe(401);
     expect((await routes.settings.GET(req("/api/admin/settings"), {})).status).toBe(401);
     expect(
@@ -139,7 +143,7 @@ describe("booking flow through the API routes", () => {
     const login = await routes.login.POST(req("/api/auth/login", { method: "POST", body: ADMIN }), {});
     expect(login.status).toBe(200);
     const setCookie = login.headers.get("set-cookie") ?? "";
-    expect(setCookie).toContain("d8_admin=");
+    expect(setCookie).toContain("scottish_admin=");
     expect(setCookie.toLowerCase()).toContain("httponly");
     cookie = setCookie.split(";")[0] ?? "";
 
@@ -159,31 +163,42 @@ describe("booking flow through the API routes", () => {
 
     const initialSettings = await routes.settings.GET(req("/api/admin/settings", { headers: adminHeaders() }), {});
     expect(initialSettings.status).toBe(200);
-    expect(await initialSettings.json()).toMatchObject({ ps5PricePerHour: null, poolPricePerHour: null });
+    expect(await initialSettings.json()).toMatchObject({
+      hourlyRates: { snooker: null, pool: null, ps5: null },
+      onlinePaymentEnabled: false,
+      paymentsConfigured: false,
+    });
     const unauthorizedPriceUpdate = await routes.settings.PUT(
-      req("/api/admin/settings", { method: "PUT", body: { ps5PricePerHour: 12 }, headers: {} }),
+      req("/api/admin/settings", { method: "PUT", body: { hourlyRates: { ps5: 12 } }, headers: {} }),
       {},
     );
     expect(unauthorizedPriceUpdate.status).toBe(401);
     const invalidPriceUpdate = await routes.settings.PUT(
-      req("/api/admin/settings", { method: "PUT", body: { ps5PricePerHour: -1 }, headers: adminHeaders() }),
+      req("/api/admin/settings", { method: "PUT", body: { hourlyRates: { ps5: -1 } }, headers: adminHeaders() }),
       {},
     );
     expect(invalidPriceUpdate.status).toBe(400);
     const ps5PriceUpdate = await routes.settings.PUT(
-      req("/api/admin/settings", { method: "PUT", body: { ps5PricePerHour: 100 }, headers: adminHeaders() }),
+      req("/api/admin/settings", { method: "PUT", body: { hourlyRates: { ps5: 100 } }, headers: adminHeaders() }),
       {},
     );
-    expect(await ps5PriceUpdate.json()).toMatchObject({ ps5PricePerHour: 100, poolPricePerHour: null });
+    expect(await ps5PriceUpdate.json()).toMatchObject({ hourlyRates: { snooker: null, pool: null, ps5: 100 } });
     const poolPriceUpdate = await routes.settings.PUT(
-      req("/api/admin/settings", { method: "PUT", body: { poolPricePerHour: 18 }, headers: adminHeaders() }),
+      req("/api/admin/settings", { method: "PUT", body: { hourlyRates: { pool: 18 } }, headers: adminHeaders() }),
       {},
     );
-    expect(await poolPriceUpdate.json()).toMatchObject({ ps5PricePerHour: 100, poolPricePerHour: 18 });
+    expect(await poolPriceUpdate.json()).toMatchObject({ hourlyRates: { snooker: null, pool: 18, ps5: 100 } });
     const { clearSettingsCache } = await import("@/server/services/settings");
     clearSettingsCache();
     const persistedSettings = await routes.settings.GET(req("/api/admin/settings", { headers: adminHeaders() }), {});
-    expect(await persistedSettings.json()).toMatchObject({ ps5PricePerHour: 100, poolPricePerHour: 18 });
+    expect(await persistedSettings.json()).toMatchObject({ hourlyRates: { snooker: null, pool: 18, ps5: 100 } });
+
+    // Online payment can't be switched on without Razorpay keys on the server.
+    const paymentWithoutKeys = await routes.settings.PUT(
+      req("/api/admin/settings", { method: "PUT", body: { onlinePaymentEnabled: true }, headers: adminHeaders() }),
+      {},
+    );
+    expect(paymentWithoutKeys.status).toBe(400);
 
     const notificationResponse = await routes.notifications.GET(
       req("/api/admin/notifications", { headers: adminHeaders() }),
@@ -247,37 +262,42 @@ describe("booking flow through the API routes", () => {
     }
 
     // The session cookie alone isn't enough for a mutation: the CSRF header is required.
-    const noHeader = await routes.approve.PATCH(
-      req(`/api/bookings/${booking.id}/approve`, { method: "PATCH", headers: { cookie } }),
+    const noHeader = await routes.confirm.PATCH(
+      req(`/api/bookings/${booking.id}/confirm`, { method: "PATCH", headers: { cookie } }),
       params({ id: booking.id }),
     );
     expect(noHeader.status).toBe(403);
 
-    // 4. Admin approves; the slot shows as booked and the customer sees it.
-    const approved = await routes.approve.PATCH(
-      req(`/api/bookings/${booking.id}/approve`, { method: "PATCH", headers: adminHeaders() }),
+    // 4. Admin confirms (after calling the customer); the slot shows as booked and the customer sees it.
+    const approved = await routes.confirm.PATCH(
+      req(`/api/bookings/${booking.id}/confirm`, { method: "PATCH", headers: adminHeaders() }),
       params({ id: booking.id }),
     );
     expect(approved.status).toBe(200);
-    expect(((await approved.json()) as BookingDto).status).toBe("approved");
+    expect(((await approved.json()) as BookingDto).status).toBe("confirmed");
     expect(await slotState(20)).toBe("booked");
 
-    const mine = await routes.byPhone.GET(req("/api/bookings/by-phone/9846012345"), params({ phone: "9846012345" }));
-    expect(((await mine.json()) as BookingDto[]).map((item) => item.status)).toEqual(["approved"]);
+    // The customer sees the new status: on this device by id + code, elsewhere by phone + code.
+    expect(booking.code).toMatch(/^SC-\d{4}$/);
+    const mine = await routes.lookup.GET(req(`/api/bookings/lookup?phone=9846012345&code=${booking.code.toLowerCase().replace("-", "")}`), {});
+    expect(mine.status).toBe(200);
+    expect(((await mine.json()) as BookingDto[]).map((item) => item.status)).toEqual(["confirmed"]);
+    const onDevice = await routes.one.GET(req(`/api/bookings/${booking.id}`, { headers: { "x-booking-code": booking.code } }), params({ id: booking.id }));
+    expect(((await onDevice.json()) as BookingDto).status).toBe("confirmed");
 
-    // 5. Approving twice is a conflict, not a silent success.
-    const again = await routes.approve.PATCH(
-      req(`/api/bookings/${booking.id}/approve`, { method: "PATCH", headers: adminHeaders() }),
+    // 5. Confirming twice is a conflict, not a silent success.
+    const again = await routes.confirm.PATCH(
+      req(`/api/bookings/${booking.id}/confirm`, { method: "PATCH", headers: adminHeaders() }),
       params({ id: booking.id }),
     );
     expect(again.status).toBe(409);
 
-    // 6. Customers can't cancel an approved booking; admins can, which frees the slot.
+    // 6. Customers can't cancel at all; admins can, which frees the slot.
     const customerCancel = await routes.cancel.PATCH(
       req(`/api/bookings/${booking.id}/cancel`, { method: "PATCH", body: { phone: "9846012345" } }),
       params({ id: booking.id }),
     );
-    expect(customerCancel.status).toBe(409);
+    expect(customerCancel.status).toBe(401);
     const adminCancel = await routes.cancel.PATCH(
       req(`/api/bookings/${booking.id}/cancel`, { method: "PATCH", body: {}, headers: adminHeaders() }),
       params({ id: booking.id }),
@@ -306,7 +326,7 @@ describe("booking flow through the API routes", () => {
     );
   });
 
-  it("lets a customer cancel their own pending booking only with the matching phone", async () => {
+  it("finds a booking only when the phone and the code both match", async () => {
     const created = await routes.bookings.POST(
       req("/api/bookings", {
         method: "POST",
@@ -314,12 +334,21 @@ describe("booking flow through the API routes", () => {
       }),
       {},
     );
-    const { id } = (await created.json()) as BookingDto;
+    const { id, code } = ((await created.json()) as { booking: BookingDto }).booking;
+    const otherCode = code === "SC-1000" ? "SC-1001" : "SC-1000";
 
-    const wrong = await routes.cancel.PATCH(req(`/api/bookings/${id}/cancel`, { method: "PATCH", body: { phone: "9447000002" } }), params({ id }));
-    expect(wrong.status).toBe(403);
-    const right = await routes.cancel.PATCH(req(`/api/bookings/${id}/cancel`, { method: "PATCH", body: { phone: "9447000001" } }), params({ id }));
-    expect(right.status).toBe(200);
-    expect(((await right.json()) as BookingDto).status).toBe("cancelled");
+    const both = await routes.lookup.GET(req(`/api/bookings/lookup?phone=9447000001&code=${code}`), {});
+    expect(((await both.json()) as BookingDto[]).map((item) => item.id)).toEqual([id]);
+    const wrongCode = await routes.lookup.GET(req(`/api/bookings/lookup?phone=9447000001&code=${otherCode}`), {});
+    expect(await wrongCode.json()).toEqual([]);
+    const wrongPhone = await routes.lookup.GET(req(`/api/bookings/lookup?phone=9447000002&code=${code}`), {});
+    expect(await wrongPhone.json()).toEqual([]);
+    const malformed = await routes.lookup.GET(req("/api/bookings/lookup?phone=9447000001&code=hello"), {});
+    expect(malformed.status).toBe(400);
+    const missing = await routes.lookup.GET(req("/api/bookings/lookup?phone=9447000001"), {});
+    expect(missing.status).toBe(400);
+
+    const byDeviceWrong = await routes.one.GET(req(`/api/bookings/${id}`, { headers: { "x-booking-code": otherCode } }), params({ id }));
+    expect(byDeviceWrong.status).toBe(404);
   });
 });

@@ -30,15 +30,16 @@ describe("dashboard stats", () => {
   });
 
   it("works while the arena is closed (no running slot)", async () => {
-    setClock(() => ist(10)); // 10 AM: between closing (4 AM) and opening (12 PM)
+    setClock(() => ist(10)); // 10 AM: between closing (1 AM) and opening (11 AM)
     await expect(dashboardStats()).resolves.toEqual({
       todayBookings: 0,
       pendingCount: 0,
-      approvedToday: 0,
+      confirmedToday: 0,
       unitsInUse: 1, // PS5 #1 is still busy until 11 AM
       totalUnits: 2,
       estimatedBookingValueToday: 0,
-      unpricedApprovedToday: 0,
+      unpricedConfirmedToday: 0,
+      paidOnlineToday: 0,
     });
   });
 
@@ -47,7 +48,7 @@ describe("dashboard stats", () => {
     await expect(dashboardStats()).resolves.toMatchObject({ unitsInUse: 0, totalUnits: 2 });
   });
 
-  it("sums estimated value for approved bookings only", async () => {
+  it("sums booking value for confirmed bookings only", async () => {
     const [pool, ps5] = await UnitModel.find().sort({ type: 1, name: 1 }).exec();
     await BookingModel.create([
       {
@@ -60,8 +61,8 @@ describe("dashboard stats", () => {
         customerName: "Approved with estimate",
         customerPhone: "9876543210",
         pricePerHour: 51,
-        estimatedAmount: 51,
-        status: "approved",
+        amount: 51,
+        status: "confirmed",
         source: "walk-in",
       },
       {
@@ -74,16 +75,16 @@ describe("dashboard stats", () => {
         customerName: "Pending estimate",
         customerPhone: "9876543211",
         pricePerHour: 20,
-        estimatedAmount: 20,
+        amount: 20,
         status: "pending",
         source: "online",
       },
     ]);
     setClock(() => ist(20));
     await expect(dashboardStats()).resolves.toMatchObject({
-      approvedToday: 1,
+      confirmedToday: 1,
       estimatedBookingValueToday: 51,
-      unpricedApprovedToday: 0,
+      unpricedConfirmedToday: 0,
     });
     let sales = await estimatedSalesLastSevenDays();
     expect(sales[6]).toMatchObject({ estimatedBookingValue: 51, bookingCount: 1, missingEstimateCount: 0 });
@@ -97,14 +98,14 @@ describe("dashboard stats", () => {
       customerName: "Second approved estimate",
       customerPhone: "9876543213",
       pricePerHour: 20,
-      estimatedAmount: 20,
-      status: "approved",
+      amount: 20,
+      status: "confirmed",
       source: "walk-in",
     });
     await expect(dashboardStats()).resolves.toMatchObject({
-      approvedToday: 2,
+      confirmedToday: 2,
       estimatedBookingValueToday: 71,
-      unpricedApprovedToday: 0,
+      unpricedConfirmedToday: 0,
     });
     await BookingModel.create({
       unitId: pool._id,
@@ -115,12 +116,12 @@ describe("dashboard stats", () => {
       startsAt: ist(22),
       customerName: "Legacy booking without an estimate",
       customerPhone: "9876543212",
-      status: "approved",
+      status: "confirmed",
       source: "walk-in",
     });
     await expect(dashboardStats()).resolves.toMatchObject({
       estimatedBookingValueToday: null,
-      unpricedApprovedToday: 1,
+      unpricedConfirmedToday: 1,
     });
 
     sales = await estimatedSalesLastSevenDays();
@@ -148,7 +149,7 @@ describe("dashboard stats", () => {
         customerName: "Rejected booking",
         customerPhone: "9876543216",
         pricePerHour: 90,
-        estimatedAmount: 90,
+        amount: 90,
         status: "rejected",
         source: "online",
       },
@@ -162,7 +163,7 @@ describe("dashboard stats", () => {
         customerName: "Cancelled booking",
         customerPhone: "9876543217",
         pricePerHour: 80,
-        estimatedAmount: 80,
+        amount: 80,
         status: "cancelled",
         source: "online",
       },
@@ -181,8 +182,8 @@ describe("dashboard stats", () => {
       customerName: "After midnight estimate",
       customerPhone: "9876543214",
       pricePerHour: 11,
-      estimatedAmount: 11,
-      status: "approved",
+      amount: 11,
+      status: "confirmed",
       source: "walk-in",
     });
     const afterMidnightSales = await estimatedSalesLastSevenDays();
@@ -198,13 +199,13 @@ describe("dashboard stats", () => {
       customerName: "Status change estimate",
       customerPhone: "9876543215",
       pricePerHour: 12,
-      estimatedAmount: 12,
+      amount: 12,
       status: "pending",
       source: "online",
     });
     let priorDay = await estimatedSalesLastSevenDays();
     expect(priorDay[5]).toMatchObject({ bookingCount: 0, estimatedBookingValue: 0 });
-    await BookingModel.findByIdAndUpdate(pending._id, { $set: { status: "approved" } }).exec();
+    await BookingModel.findByIdAndUpdate(pending._id, { $set: { status: "confirmed" } }).exec();
     priorDay = await estimatedSalesLastSevenDays();
     expect(priorDay[5]).toMatchObject({ bookingCount: 1, estimatedBookingValue: 12 });
     // Re-reading does not double count a booking; cancellation removes it from eligible sales.

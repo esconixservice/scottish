@@ -11,7 +11,7 @@ import {
   type UnitType,
   validateCustomerName,
   validatePhone,
-} from "@district-viii/shared";
+} from "@scottish/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
@@ -27,7 +27,7 @@ const WALK_IN_DAYS = 7;
 
 export function WalkInModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
-    <Modal open={open} onClose={onClose} title="New walk-in booking" description="Walk-in and phone bookings are approved immediately.">
+    <Modal open={open} onClose={onClose} title="New walk-in booking" description="Walk-in and phone bookings are confirmed immediately.">
       {open && <WalkInForm onDone={onClose} />}
     </Modal>
   );
@@ -37,7 +37,7 @@ function WalkInForm({ onDone }: { onDone: () => void }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { today } = useAdminToday();
-  const [type, setType] = useState<UnitType>("pool");
+  const [type, setType] = useState<UnitType>("snooker");
   const [duration, setDuration] = useState<"0.5" | "1">("1");
   const durationHours = Number(duration);
   const [pickedDate, setPickedDate] = useState<IsoDate | null>(null);
@@ -96,7 +96,9 @@ function WalkInForm({ onDone }: { onDone: () => void }) {
           setHour("");
         }}
         options={[
-          { value: "pool", label: "8 Ball Pool" },
+          { value: "snooker", label: "Snooker" },
+          { value: "snooker", label: "Snooker" },
+          { value: "pool", label: "Pool" },
           { value: "ps5", label: "PS5" },
         ]}
       />
@@ -161,7 +163,7 @@ function WalkInForm({ onDone }: { onDone: () => void }) {
         <Field label="Phone" type="tel" value={phone} maxLength={16} onChange={(event) => setPhone(event.target.value)} error={phoneError} />
       </div>
       {mutation.isError && (
-        <p role="alert" className="rounded-2xl bg-burgundy/8 px-4 py-2.5 text-sm font-semibold text-burgundy">
+        <p role="alert" className="rounded-2xl bg-felt/8 px-4 py-2.5 text-sm font-semibold text-felt">
           {errorMessage(mutation.error)}
         </p>
       )}

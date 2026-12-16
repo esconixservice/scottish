@@ -7,9 +7,11 @@ import {
   formatShortDate,
   type PeakHourPoint,
   type StatusSplitPoint,
+  BOOKING_STATUS_LABELS,
   UNIT_TYPE_LABELS,
+  type UnitType,
   type UsageByTypePoint,
-} from "@district-viii/shared";
+} from "@scottish/shared";
 import { useReducedMotion } from "framer-motion";
 import type { ReactNode } from "react";
 import {
@@ -39,12 +41,12 @@ interface TooltipEntry {
 function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: readonly TooltipEntry[]; label?: ReactNode }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-2xl border border-burgundy/15 bg-white px-3.5 py-2.5 text-xs text-wine-ink shadow-admin-lift">
+    <div className="rounded-2xl border border-felt/15 bg-white px-3.5 py-2.5 text-xs text-ink shadow-admin-lift">
       {label !== undefined && <p className="mb-1 font-bold">{label}</p>}
       {payload.map((entry) => (
         <p key={String(entry.name)} className="flex items-center gap-2">
           <span aria-hidden className="size-2 rounded-full" style={{ background: entry.color }} />
-          <span className="text-wine-ink/60 capitalize">{entry.name}</span>
+          <span className="text-ink/60 capitalize">{entry.name}</span>
           <span className="ml-auto font-bold">{String(entry.value)}</span>
         </p>
       ))}
@@ -61,11 +63,11 @@ function SalesTooltip({ active, point }: { active?: boolean; point?: DailyEstima
   if (!active || !point) return null;
   const date = new Date(`${point.date}T00:00:00Z`);
   return (
-    <div className="rounded-2xl border border-burgundy/15 bg-white px-3.5 py-2.5 text-xs text-wine-ink shadow-admin-lift">
+    <div className="rounded-2xl border border-felt/15 bg-white px-3.5 py-2.5 text-xs text-ink shadow-admin-lift">
       <p className="mb-1 font-bold">{SALES_DATE.format(date)}</p>
-      <p className="font-semibold text-wine-ink/60">Approved bookings: {point.bookingCount}</p>
+      <p className="font-semibold text-ink/60">Approved bookings: {point.bookingCount}</p>
       {point.missingEstimateCount > 0 ? (
-        <p className="mt-1 font-bold text-burgundy">Incomplete · {point.missingEstimateCount} missing estimate{point.missingEstimateCount === 1 ? "" : "s"}</p>
+        <p className="mt-1 font-bold text-felt">Incomplete · {point.missingEstimateCount} missing estimate{point.missingEstimateCount === 1 ? "" : "s"}</p>
       ) : (
         <p className="mt-1 font-bold">Estimated value: {INR.format(point.estimatedBookingValue ?? 0)}</p>
       )}
@@ -86,25 +88,25 @@ export function EstimatedSalesBarChart({ data }: { data: DailyEstimatedSalesDto[
       <BarChart data={rows} margin={{ top: 12, right: 12, bottom: 0, left: 8 }}>
         <defs>
           <linearGradient id="estimatedSalesBar" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={colors.burgundyBright} />
-            <stop offset="100%" stopColor={colors.burgundyDark} />
+            <stop offset="0%" stopColor={colors.feltBright} />
+            <stop offset="100%" stopColor={colors.feltDark} />
           </linearGradient>
         </defs>
-        <CartesianGrid vertical={false} stroke={colors.burgundy} strokeOpacity={0.08} />
-        <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ ...AXIS, fill: colors.wineInk, fillOpacity: 0.55 }} />
+        <CartesianGrid vertical={false} stroke={colors.felt} strokeOpacity={0.08} />
+        <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ ...AXIS, fill: colors.ink, fillOpacity: 0.55 }} />
         <YAxis
           tickLine={false}
           axisLine={false}
           width={76}
           tickFormatter={(value: number) => INR.format(value)}
-          tick={{ ...AXIS, fontSize: 10, fill: colors.wineInk, fillOpacity: 0.45 }}
+          tick={{ ...AXIS, fontSize: 10, fill: colors.ink, fillOpacity: 0.45 }}
         />
         <Tooltip
           content={(props) => {
             const point = props.payload?.[0]?.payload as DailyEstimatedSalesDto | undefined;
             return <SalesTooltip active={props.active} point={point} />;
           }}
-          cursor={{ fill: colors.burgundy, fillOpacity: 0.06 }}
+          cursor={{ fill: colors.felt, fillOpacity: 0.06 }}
         />
         <Bar dataKey="value" name="estimated sales" fill="url(#estimatedSalesBar)" radius={[8, 8, 0, 0]} maxBarSize={40} isAnimationActive={animate} animationDuration={850} />
       </BarChart>
@@ -121,23 +123,23 @@ export function BookingsPerDayChart({ data }: { data: BookingsPerDayPoint[] }) {
       <AreaChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
         <defs>
           <linearGradient id="perDayTotal" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={colors.burgundy} stopOpacity={0.45} />
-            <stop offset="100%" stopColor={colors.burgundy} stopOpacity={0} />
+            <stop offset="0%" stopColor={colors.felt} stopOpacity={0.45} />
+            <stop offset="100%" stopColor={colors.felt} stopOpacity={0} />
           </linearGradient>
           <linearGradient id="perDayApproved" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={colors.burgundyBright} stopOpacity={0.25} />
-            <stop offset="100%" stopColor={colors.burgundyBright} stopOpacity={0} />
+            <stop offset="0%" stopColor={colors.feltBright} stopOpacity={0.25} />
+            <stop offset="100%" stopColor={colors.feltBright} stopOpacity={0} />
           </linearGradient>
         </defs>
-        <CartesianGrid vertical={false} stroke={colors.burgundy} strokeOpacity={0.08} />
-        <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ ...AXIS, fill: colors.wineInk, fillOpacity: 0.55 }} />
-        <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ ...AXIS, fill: colors.wineInk, fillOpacity: 0.45 }} />
-        <Tooltip content={(props) => <ChartTooltip {...props} />} cursor={{ stroke: colors.burgundy, strokeOpacity: 0.2 }} />
+        <CartesianGrid vertical={false} stroke={colors.felt} strokeOpacity={0.08} />
+        <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ ...AXIS, fill: colors.ink, fillOpacity: 0.55 }} />
+        <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ ...AXIS, fill: colors.ink, fillOpacity: 0.45 }} />
+        <Tooltip content={(props) => <ChartTooltip {...props} />} cursor={{ stroke: colors.felt, strokeOpacity: 0.2 }} />
         <Area
           type="monotone"
           dataKey="total"
           name="all requests"
-          stroke={colors.burgundy}
+          stroke={colors.felt}
           strokeWidth={2.5}
           fill="url(#perDayTotal)"
           isAnimationActive={animate}
@@ -145,9 +147,9 @@ export function BookingsPerDayChart({ data }: { data: BookingsPerDayPoint[] }) {
         />
         <Area
           type="monotone"
-          dataKey="approved"
-          name="approved"
-          stroke={colors.burgundyBright}
+          dataKey="confirmed"
+          name="confirmed"
+          stroke={colors.feltBright}
           strokeWidth={2}
           strokeDasharray="5 4"
           fill="url(#perDayApproved)"
@@ -169,14 +171,14 @@ export function PeakHoursChart({ data }: { data: PeakHourPoint[] }) {
       <BarChart data={rows} margin={{ top: 8, right: 4, bottom: 0, left: -24 }}>
         <defs>
           <linearGradient id="peakBar" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={colors.burgundyBright} />
-            <stop offset="100%" stopColor={colors.burgundyDark} />
+            <stop offset="0%" stopColor={colors.feltBright} />
+            <stop offset="100%" stopColor={colors.feltDark} />
           </linearGradient>
         </defs>
-        <CartesianGrid vertical={false} stroke={colors.burgundy} strokeOpacity={0.08} />
-        <XAxis dataKey="label" interval={1} tickLine={false} axisLine={false} tick={{ ...AXIS, fontSize: 10, fill: colors.wineInk, fillOpacity: 0.55 }} />
-        <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ ...AXIS, fill: colors.wineInk, fillOpacity: 0.45 }} />
-        <Tooltip content={(props) => <ChartTooltip {...props} />} cursor={{ fill: colors.burgundy, fillOpacity: 0.06 }} />
+        <CartesianGrid vertical={false} stroke={colors.felt} strokeOpacity={0.08} />
+        <XAxis dataKey="label" interval={1} tickLine={false} axisLine={false} tick={{ ...AXIS, fontSize: 10, fill: colors.ink, fillOpacity: 0.55 }} />
+        <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ ...AXIS, fill: colors.ink, fillOpacity: 0.45 }} />
+        <Tooltip content={(props) => <ChartTooltip {...props} />} cursor={{ fill: colors.felt, fillOpacity: 0.06 }} />
         <Bar dataKey="count" name="bookings" radius={[8, 8, 8, 8]} maxBarSize={22} isAnimationActive={animate} animationDuration={900}>
           {rows.map((row) => (
             <Cell key={row.hour} fill="url(#peakBar)" fillOpacity={0.35 + 0.65 * (row.count / max)} />
@@ -192,14 +194,14 @@ export function UsageDonut({ data }: { data: UsageByTypePoint[] }) {
   const animate = !useReducedMotion();
   const total = data.reduce((sum, point) => sum + point.count, 0);
   const rows = data.map((point) => ({ name: UNIT_TYPE_LABELS[point.type], value: point.count, type: point.type }));
-  const fills = { pool: colors.burgundy, ps5: colors.blush };
+  const fills: Record<UnitType, string> = { snooker: colors.felt, pool: colors.olive, ps5: colors.yellow };
   return (
     <div className="relative size-full">
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
           <Tooltip content={(props) => <ChartTooltip {...props} />} />
           <Pie
-            data={total > 0 ? rows : [{ name: "No bookings", value: 1, type: "pool" as const }]}
+            data={total > 0 ? rows : [{ name: "No bookings", value: 1, type: "snooker" as const }]}
             dataKey="value"
             nameKey="name"
             innerRadius="62%"
@@ -210,16 +212,16 @@ export function UsageDonut({ data }: { data: UsageByTypePoint[] }) {
             isAnimationActive={animate}
             animationDuration={900}
           >
-            {(total > 0 ? rows : [{ type: "pool" as const }]).map((row, index) => (
-              <Cell key={index} fill={total > 0 ? fills[row.type] : colors.blush} />
+            {(total > 0 ? rows : [{ type: "snooker" as const }]).map((row, index) => (
+              <Cell key={index} fill={total > 0 ? fills[row.type] : colors.muted} />
             ))}
           </Pie>
         </PieChart>
       </ResponsiveContainer>
       <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
         <div>
-          <p className="-skew-x-8 font-display text-3xl leading-none text-wine-ink">{total}</p>
-          <p className="text-[10px] font-bold tracking-widest text-wine-ink/50 uppercase">hours</p>
+          <p className="font-display text-3xl leading-none text-ink">{total}</p>
+          <p className="text-[10px] font-bold tracking-widest text-ink/50 uppercase">hours</p>
         </div>
       </div>
     </div>
@@ -230,12 +232,14 @@ export function StatusSplitChart({ data }: { data: StatusSplitPoint[] }) {
   const colors = useThemeColors();
   const animate = !useReducedMotion();
   const fills = {
-    pending: colors.burgundyBright,
-    approved: colors.burgundy,
-    rejected: colors.blush,
-    cancelled: colors.wineInk,
+    pending: colors.yellow,
+    awaiting_payment: colors.oliveDark,
+    confirmed: colors.felt,
+    rejected: colors.danger,
+    expired: colors.muted,
+    cancelled: colors.ink,
   };
-  const rows = data.map((point) => ({ ...point, label: point.status[0]?.toUpperCase() + point.status.slice(1) }));
+  const rows = data.map((point) => ({ ...point, label: BOOKING_STATUS_LABELS[point.status] }));
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 16, bottom: 0, left: 8 }}>
@@ -246,9 +250,9 @@ export function StatusSplitChart({ data }: { data: StatusSplitPoint[] }) {
           width={78}
           tickLine={false}
           axisLine={false}
-          tick={{ ...AXIS, fill: colors.wineInk, fillOpacity: 0.65 }}
+          tick={{ ...AXIS, fill: colors.ink, fillOpacity: 0.65 }}
         />
-        <Tooltip content={(props) => <ChartTooltip {...props} />} cursor={{ fill: colors.burgundy, fillOpacity: 0.05 }} />
+        <Tooltip content={(props) => <ChartTooltip {...props} />} cursor={{ fill: colors.felt, fillOpacity: 0.05 }} />
         <Bar dataKey="count" name="bookings" radius={[0, 10, 10, 0]} barSize={18} isAnimationActive={animate} animationDuration={900}>
           {rows.map((row) => (
             <Cell key={row.status} fill={fills[row.status]} fillOpacity={row.status === "cancelled" ? 0.25 : 1} />

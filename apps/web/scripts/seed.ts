@@ -2,7 +2,7 @@
  * Wipes and reseeds the database at MONGODB_URI with demo data and the admin
  * account. Run with `npm run seed` (reads apps/web/.env.local).
  */
-import { addDays, type BookingStatus, businessDateOf, isSlotPast, slotCells, slotHours, slotStart } from "@district-viii/shared";
+import { addDays, type BookingStatus, bookingPrice, businessDateOf, isSlotPast, istParts, slotCells, slotHours, slotStart } from "@scottish/shared";
 import { loadEnvConfig } from "@next/env";
 import { hashPassword } from "@/server/auth";
 import { connectDb, disconnectDb } from "@/server/db";
@@ -12,8 +12,9 @@ import {
   type Booking,
   BookingModel,
   DEFAULT_SETTINGS,
-  FoodItemModel,
   LiveStateModel,
+  MembershipPlanModel,
+  OfferModel,
   SettingsModel,
   UnitModel,
   type UnitRecord,
@@ -21,8 +22,10 @@ import {
 import {
   SEED_BUSY_MINUTES,
   SEED_CUSTOMERS,
-  SEED_FOOD,
   SEED_HOUR_WEIGHTS,
+  SEED_MEMBERSHIP,
+  SEED_OFFERS,
+  SEED_RATES,
   SEED_REJECTION_REASONS,
   SEED_UNITS,
 } from "./seed-data";
@@ -56,14 +59,15 @@ async function seed(): Promise<void> {
     await Promise.all([
       UnitModel.deleteMany({}),
       BookingModel.deleteMany({}),
-      FoodItemModel.deleteMany({}),
       SettingsModel.deleteMany({}),
       AdminModel.deleteMany({}),
       BlockedSlotModel.deleteMany({}),
       LiveStateModel.deleteMany({}),
+      MembershipPlanModel.deleteMany({}),
+      OfferModel.deleteMany({}),
     ]);
 
-    await SettingsModel.create({ ...DEFAULT_SETTINGS });
+    await SettingsModel.create({ ...DEFAULT_SETTINGS, hourlyRates: SEED_RATES });
     const hours = { ...DEFAULT_SETTINGS };
     const now = new Date();
 
@@ -76,11 +80,13 @@ async function seed(): Promise<void> {
       }),
     )) as unknown as UnitRecord[];
 
-    await FoodItemModel.insertMany(SEED_FOOD);
+    await MembershipPlanModel.insertMany(SEED_MEMBERSHIP.map((plan, index) => ({ ...plan, sortOrder: index })));
+    const todayIst = istParts(new Date()).date;
+    await OfferModel.insertMany(SEED_OFFERS.map(({ validDays, ...offer }, index) => ({ ...offer, validTill: addDays(todayIst, validDays), sortOrder: index })));
 
     await AdminModel.create({
       email: email.toLowerCase(),
-      name: process.env.SEED_ADMIN_NAME ?? "Arena Manager",
+      name: process.env.SEED_ADMIN_NAME ?? "Club Manager",
       passwordHash: await hashPassword(password),
     });
 
@@ -113,7 +119,9 @@ async function seed(): Promise<void> {
         status,
         source: random() < 0.25 ? "walk-in" : "online",
         rejectionReason: status === "rejected" ? pick(SEED_REJECTION_REASONS) : null,
-        approvedAt: status === "approved" ? new Date(startsAt.getTime() - 3 * 3_600_000) : null,
+        pricePerHour: SEED_RATES[unit.type],
+        amount: bookingPrice(SEED_RATES[unit.type], 1),
+        confirmedAt: status === "confirmed" ? new Date(startsAt.getTime() - 3 * 3_600_000) : null,
       });
     };
 
@@ -124,16 +132,16 @@ async function seed(): Promise<void> {
       const startHour = pick(weighted);
       if (!isSlotPast(slotStart(businessDate, startHour, hours), now)) continue;
       const roll = random();
-      addBooking(businessDate, startHour, roll < 0.62 ? "approved" : roll < 0.8 ? "rejected" : "cancelled");
+      addBooking(businessDate, startHour, roll < 0.62 ? "confirmed" : roll < 0.8 ? "rejected" : "cancelled");
     }
 
     // Upcoming requests so the admin "Pending requests" panel and customer grids have content.
     const upcoming: [number, number, BookingStatus][] = [
       [0, 21, "pending"],
-      [0, 22, "approved"],
+      [0, 22, "confirmed"],
       [0, 23, "pending"],
       [1, 19, "pending"],
-      [1, 20, "approved"],
+      [1, 20, "confirmed"],
       [2, 21, "pending"],
     ];
     for (const [dayOffset, startHour, status] of upcoming) {
@@ -144,7 +152,7 @@ async function seed(): Promise<void> {
     await BookingModel.insertMany(docs);
 
     console.log(`Units: ${createdUnits.length} (${Object.keys(SEED_BUSY_MINUTES).join(", ")} busy)`);
-    console.log(`Food items: ${SEED_FOOD.length} in 4 categories`);
+    console.log(`Membership plans: ${SEED_MEMBERSHIP.length}, offers: ${SEED_OFFERS.length}`);
     console.log(`Bookings: ${docs.length}`);
     console.log(`Admin: ${email} (password from SEED_ADMIN_PASSWORD)`);
   } finally {

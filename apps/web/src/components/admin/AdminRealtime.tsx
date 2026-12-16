@@ -1,6 +1,6 @@
 "use client";
 
-import { formatShortDate, formatSlotRange } from "@district-viii/shared";
+import { formatShortDate, formatSlotRange } from "@scottish/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { adminApi, adminKeys } from "@/lib/admin-api";
@@ -48,7 +48,6 @@ export function AdminRealtime() {
         adminKeys.units,
         adminKeys.availabilityAll,
         adminKeys.blockedSlotsAll,
-        adminKeys.food,
         adminKeys.notifications,
       ]) {
         void queryClient.invalidateQueries({ queryKey });

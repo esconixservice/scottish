@@ -1,11 +1,11 @@
 import "server-only";
 
 import {
-  type AdminDto,
   type BookingDto,
   type BookingListQuery,
   type BookingSource,
   type BookingStatus,
+  bookingPrice,
   businessDateOf,
   coveredStartHours,
   type CreateBookingInput,
@@ -18,25 +18,27 @@ import {
   isSlotPast,
   maskPhone,
   type Paginated,
-  SLOT_HOLDING_STATUSES,
+  PAYMENT_HOLD_MINUTES,
   slotCells,
   slotStart,
-} from "@district-viii/shared";
-import type { FilterQuery, SortOrder } from "mongoose";
+  UNIT_TYPE_LABELS,
+} from "@scottish/shared";
+import type { FilterQuery, SortOrder, Types } from "mongoose";
 import { now } from "../clock";
-import { badRequest, conflict, forbidden, isDuplicateKeyError, notFound } from "../http";
+import { badRequest, conflict, isDuplicateKeyError, notFound } from "../http";
 import { bumpLive } from "../live";
 import { type Booking, BookingModel, type BookingRecord, BlockedSlotModel } from "../models";
-import { getSettings } from "./settings";
 import { recordAdminBookingNotification, scheduleNewBookingNotification, updateBookingNotificationStatus } from "./admin-notifications";
+import { getSettings } from "./settings";
 import { effectiveStatus, getUnit, unitNames } from "./units";
 
-export const SLOT_TAKEN_MESSAGE = "Sorry, someone just requested this slot. Please pick another time.";
+export const SLOT_TAKEN_MESSAGE = "Sorry, someone just booked this slot. Please pick another time.";
 /** Admins may log walk-ins and phone bookings further ahead than customers. */
 const ADMIN_BOOKING_DAYS_AHEAD = 30;
-const CUSTOMER_HISTORY_DAYS = 14;
 const CUSTOMER_HISTORY_LIMIT = 20;
-const DAY_MS = 86_400_000;
+const MINUTE_MS = 60_000;
+/** Razorpay's smallest charge is ₹1. */
+export const MIN_ONLINE_AMOUNT = 1;
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -45,6 +47,7 @@ function escapeRegex(value: string): string {
 export function toBookingDto(booking: BookingRecord, unitName: string): BookingDto {
   return {
     id: String(booking._id),
+    code: booking.code ?? "",
     unitId: String(booking.unitId),
     unitName,
     unitType: booking.unitType,
@@ -56,32 +59,97 @@ export function toBookingDto(booking: BookingRecord, unitName: string): BookingD
     customerName: booking.customerName,
     customerPhone: booking.customerPhone,
     pricePerHour: booking.pricePerHour ?? null,
-    estimatedAmount: booking.estimatedAmount ?? null,
+    amount: booking.amount ?? null,
     status: booking.status,
     source: booking.source,
     rejectionReason: booking.rejectionReason ?? null,
-    approvedAt: booking.approvedAt ? booking.approvedAt.toISOString() : null,
+    confirmedAt: booking.confirmedAt ? booking.confirmedAt.toISOString() : null,
+    holdExpiresAt: booking.status === "awaiting_payment" && booking.holdExpiresAt ? booking.holdExpiresAt.toISOString() : null,
+    payment: booking.payment
+      ? {
+          status: booking.payment.status,
+          razorpayOrderId: booking.payment.razorpayOrderId,
+          razorpayPaymentId: booking.payment.razorpayPaymentId ?? null,
+          amountPaise: booking.payment.amountPaise,
+          paidAt: booking.payment.paidAt ? booking.payment.paidAt.toISOString() : null,
+        }
+      : null,
     createdAt: booking.createdAt.toISOString(),
     updatedAt: booking.updatedAt.toISOString(),
   };
 }
 
-async function withNames(rows: BookingRecord[]): Promise<BookingDto[]> {
+export async function withNames(rows: BookingRecord[]): Promise<BookingDto[]> {
   const names = await unitNames();
   return rows.map((row) => toBookingDto(row, names.get(String(row.unitId)) ?? "Removed unit"));
 }
 
-export async function createBooking(input: CreateBookingInput, source: BookingSource): Promise<BookingDto> {
+export async function withName(row: BookingRecord): Promise<BookingDto> {
+  const [dto] = await withNames([row]);
+  return dto as BookingDto;
+}
+
+// ---------- Payment holds ----------
+
+/**
+ * Marks lapsed payment holds as expired. Availability already ignores them, so
+ * correctness never depends on this running; it runs right before every insert
+ * (so the unique index doesn't see a stale hold), on availability reads
+ * (throttled), and from the /api/cron/expire-holds job.
+ */
+export async function sweepExpiredHolds(scope: { unitId?: Types.ObjectId | string; businessDate?: string } = {}): Promise<number> {
+  const result = await BookingModel.updateMany(
+    { status: "awaiting_payment", holdExpiresAt: { $lte: now() }, ...scope },
+    { $set: { status: "expired" } },
+  ).exec();
+  if (result.modifiedCount > 0) await bumpLive();
+  return result.modifiedCount;
+}
+
+const SWEEP_INTERVAL_MS = 15_000;
+let lastSweep = 0;
+
+/** Throttled per-instance sweep for read paths. */
+export async function sweepExpiredHoldsThrottled(): Promise<void> {
+  const time = Date.now();
+  if (time - lastSweep < SWEEP_INTERVAL_MS) return;
+  lastSweep = time;
+  await sweepExpiredHolds();
+}
+
+/** Mongo filter for bookings that currently occupy their slot (lapsed holds excluded). */
+export function occupyingFilter(at: Date): FilterQuery<Booking> {
+  return {
+    $or: [
+      { status: { $in: ["pending", "confirmed"] } },
+      { status: "awaiting_payment", holdExpiresAt: { $gt: at } },
+    ],
+  };
+}
+
+// ---------- Create ----------
+
+export interface CreateOptions {
+  /** awaiting_payment: hold the slot while the customer pays online. */
+  awaitPayment?: boolean;
+}
+
+/**
+ * Validates and inserts a booking. Status is decided here, never by the client:
+ * walk-ins are confirmed, online bookings wait for payment or for an admin.
+ * The price is always computed from the server's rates.
+ */
+export async function createBooking(input: CreateBookingInput, source: BookingSource, options: CreateOptions = {}): Promise<BookingDto> {
   const at = now();
   const settings = await getSettings();
   const unit = await getUnit(input.unitId);
 
-  if (!unit.isActive) throw badRequest("This unit is not open for booking");
-  const status = effectiveStatus(unit, at);
-  if (status === "maintenance") throw conflict(`${unit.name} is under maintenance`);
+  if (!unit.isActive) throw badRequest("This table is not open for booking");
+  const unitStatus = effectiveStatus(unit, at);
+  if (unitStatus === "maintenance") throw conflict(`${unit.name} is under maintenance`);
   const durationHours = input.durationHours ?? DEFAULT_BOOKING_DURATION;
   if (!isBookingDuration(durationHours)) throw badRequest("Bookings can be 30 minutes or 1 hour");
-  if (!isOperatingSlot(input.startHour, settings)) throw badRequest("That time is outside operating hours");
+  if (!isOperatingSlot(input.startHour, settings)) throw badRequest("That time is outside opening hours");
   if (!fitsInSession(input.startHour, durationHours, settings)) {
     throw badRequest("That booking would run past closing time. Pick an earlier slot or 30 minutes.");
   }
@@ -97,10 +165,13 @@ export async function createBooking(input: CreateBookingInput, source: BookingSo
   }
 
   const startsAt = slotStart(input.businessDate, input.startHour, settings);
-  const pricePerHour = unit.type === "ps5" ? settings.ps5PricePerHour : settings.poolPricePerHour;
-  const estimatedAmount = pricePerHour === null ? null : Number((pricePerHour * durationHours).toFixed(2));
+  const pricePerHour = settings.hourlyRates[unit.type] ?? null;
+  const amount = bookingPrice(pricePerHour, durationHours);
+  if (options.awaitPayment && (amount === null || amount < MIN_ONLINE_AMOUNT)) {
+    throw badRequest(`Online booking for ${UNIT_TYPE_LABELS[unit.type]} opens once the club sets its rate. Please call us to book.`);
+  }
   if (isSlotPast(startsAt, at)) throw badRequest("This slot has already started");
-  if (status === "busy" && unit.busyUntil && unit.busyUntil > startsAt) {
+  if (unitStatus === "busy" && unit.busyUntil && unit.busyUntil > startsAt) {
     throw conflict(`${unit.name} is in use at that time`);
   }
   const blocked = await BlockedSlotModel.exists({
@@ -110,19 +181,10 @@ export async function createBooking(input: CreateBookingInput, source: BookingSo
   }).exec();
   if (blocked) throw conflict("This slot is not available");
 
-  // Bookings made before half-hour slots have no `cells`, so the unique cell
-  // index can't see them until the migration backfills them. Check by hand.
-  const wanted = new Set(slotCells(input.startHour, durationHours));
-  const legacy = await BookingModel.find(
-    { unitId: unit._id, businessDate: input.businessDate, status: { $in: SLOT_HOLDING_STATUSES }, cells: { $exists: false } },
-    { startHour: 1, durationHours: 1 },
-  )
-    .lean<Pick<BookingRecord, "startHour" | "durationHours">[]>()
-    .exec();
-  if (legacy.some((row) => slotCells(row.startHour, row.durationHours ?? 1).some((cell) => wanted.has(cell)))) {
-    throw conflict(SLOT_TAKEN_MESSAGE);
-  }
+  // A lapsed payment hold still counts for the unique index until it is swept.
+  await sweepExpiredHolds({ unitId: unit._id, businessDate: input.businessDate });
 
+  const status: BookingStatus = source === "walk-in" ? "confirmed" : options.awaitPayment ? "awaiting_payment" : "pending";
   let created: BookingRecord;
   try {
     const doc = await BookingModel.create({
@@ -136,10 +198,11 @@ export async function createBooking(input: CreateBookingInput, source: BookingSo
       customerName: input.customerName,
       customerPhone: input.customerPhone,
       pricePerHour,
-      estimatedAmount,
-      status: source === "walk-in" ? "approved" : "pending",
+      amount,
+      status,
       source,
-      approvedAt: source === "walk-in" ? at : null,
+      confirmedAt: status === "confirmed" ? at : null,
+      holdExpiresAt: status === "awaiting_payment" ? new Date(at.getTime() + PAYMENT_HOLD_MINUTES * MINUTE_MS) : null,
     });
     created = doc.toObject<BookingRecord>();
   } catch (error) {
@@ -148,22 +211,26 @@ export async function createBooking(input: CreateBookingInput, source: BookingSo
   }
 
   const dto = toBookingDto(created, unit.name);
-  console.log(`Booking ${dto.id} created (${source}) for ${maskPhone(dto.customerPhone)}`);
-  let notificationCreated = false;
-  try {
-    notificationCreated = await recordAdminBookingNotification(dto);
-  } catch (error) {
-    // The booking is already persisted; notification delivery must not make the customer retry it.
-    console.error(`Could not create admin notification for booking ${dto.id}`, error);
-  }
-  if (notificationCreated) {
-    scheduleNewBookingNotification(dto);
-  }
+  console.log(`Booking ${dto.id} created (${source}, ${status}) for ${maskPhone(dto.customerPhone)}`);
+  // Unpaid holds are not worth an admin's attention; they are announced once paid.
+  if (status !== "awaiting_payment") await announceBooking(dto);
   await bumpLive();
   return dto;
 }
 
+/** Admin notification (bell, toast and device push). Never fails the booking itself. */
+export async function announceBooking(dto: BookingDto): Promise<void> {
+  try {
+    if (await recordAdminBookingNotification(dto)) scheduleNewBookingNotification(dto);
+  } catch (error) {
+    console.error(`Could not create admin notification for booking ${dto.id}`, error);
+  }
+}
+
+// ---------- Read ----------
+
 export async function listBookings(query: BookingListQuery): Promise<Paginated<BookingDto>> {
+  await sweepExpiredHoldsThrottled();
   const page = query.page ?? 1;
   const pageSize = query.pageSize ?? 20;
   const filter: FilterQuery<Booking> = {};
@@ -179,6 +246,8 @@ export async function listBookings(query: BookingListQuery): Promise<Paginated<B
     const digits = query.search.replace(/\D/g, "");
     const or: FilterQuery<Booking>[] = [{ customerName: { $regex: escapeRegex(query.search), $options: "i" } }];
     if (digits.length >= 3) or.push({ customerPhone: { $regex: escapeRegex(digits.slice(-10)) } });
+    // "SC-4821", "sc4821" or just "4821" finds the booking code too.
+    if (/^\s*(sc)?-?\s*\d{4}\s*$/i.test(query.search)) or.push({ code: `SC-${digits}` });
     filter.$or = or;
   }
 
@@ -208,11 +277,44 @@ export async function listBookings(query: BookingListQuery): Promise<Paginated<B
   };
 }
 
+/** One booking for the device that made it: the booking code must match. */
+export async function bookingForCustomer(id: string, code: string): Promise<BookingDto> {
+  const booking = await BookingModel.findById(id).lean<BookingRecord>().exec();
+  if (!booking || booking.code !== code) throw notFound("Booking not found");
+  return withName(booking);
+}
+
+/** "Find a booking": only bookings whose phone AND code both match. */
+export async function lookupBookings(phone: string, code: string): Promise<BookingDto[]> {
+  const rows = await BookingModel.find({ customerPhone: phone, code }).sort({ startsAt: -1 }).limit(CUSTOMER_HISTORY_LIMIT).lean<BookingRecord[]>().exec();
+  return withNames(rows);
+}
+
+/**
+ * Bookings that need an admin toast since `since`: new phone-confirmation
+ * requests, and online bookings that were just paid.
+ */
+export async function newActivitySince(since: Date): Promise<BookingDto[]> {
+  const rows = await BookingModel.find({
+    $or: [
+      { status: "pending", createdAt: { $gt: since } },
+      { status: "confirmed", source: "online", "payment.status": "paid", confirmedAt: { $gt: since } },
+    ],
+  })
+    .sort({ updatedAt: 1 })
+    .limit(10)
+    .lean<BookingRecord[]>()
+    .exec();
+  return withNames(rows);
+}
+
+// ---------- Status changes ----------
+
 /** Atomic status change: only applies when the booking is still in one of `from`. */
-async function transition(
+export async function transition(
   id: string,
   from: BookingStatus[],
-  update: Partial<Pick<Booking, "status" | "approvedAt" | "rejectionReason">>,
+  update: Partial<Pick<Booking, "status" | "confirmedAt" | "rejectionReason">> & Record<string, unknown>,
 ): Promise<BookingDto> {
   const updated = await BookingModel.findOneAndUpdate({ _id: id, status: { $in: from } }, { $set: update }, { new: true })
     .lean<BookingRecord>()
@@ -220,49 +322,34 @@ async function transition(
   if (!updated) {
     const existing = await BookingModel.findById(id, { status: 1 }).lean<BookingRecord>().exec();
     if (!existing) throw notFound("Booking not found");
-    throw conflict(`This booking is already ${existing.status}`);
+    throw conflict(`This booking is already ${existing.status.replace("_", " ")}`);
   }
-  const [dto] = await withNames([updated]);
+  const dto = await withName(updated);
   await updateBookingNotificationStatus(id, updated.status);
   await bumpLive();
-  return dto as BookingDto;
+  return dto;
 }
 
-export function approveBooking(id: string): Promise<BookingDto> {
-  return transition(id, ["pending"], { status: "approved", approvedAt: now() });
+/** Admin "Accept" after confirming with the customer by phone (payment off). */
+export function confirmBooking(id: string): Promise<BookingDto> {
+  return transition(id, ["pending"], { status: "confirmed", confirmedAt: now() });
 }
 
 export function rejectBooking(id: string, reason?: string): Promise<BookingDto> {
   return transition(id, ["pending"], { status: "rejected", rejectionReason: reason || null });
 }
 
-/** Admins can cancel pending or approved bookings; customers only their own pending ones. */
-export async function cancelBooking(id: string, actor: { admin?: AdminDto | null; phone?: string }): Promise<BookingDto> {
-  if (actor.admin) return transition(id, ["pending", "approved"], { status: "cancelled" });
-
-  if (!actor.phone) throw badRequest("phone is required to cancel a booking");
-  const booking = await BookingModel.findById(id).lean<BookingRecord>().exec();
+/**
+ * Admins cancel any active booking; customers only their own pending request.
+ * Cancelling a paid booking flags it for a manual refund in Razorpay.
+ */
+/** Admin-only: customers can view their bookings but not change them. A paid booking is flagged for refund. */
+export async function cancelBooking(id: string): Promise<BookingDto> {
+  const booking = await BookingModel.findById(id, { payment: 1 }).lean<BookingRecord>().exec();
   if (!booking) throw notFound("Booking not found");
-  if (booking.customerPhone !== actor.phone) throw forbidden("This booking belongs to a different phone number");
-  return transition(id, ["pending"], { status: "cancelled" });
-}
-
-export async function bookingsByPhone(phone: string): Promise<BookingDto[]> {
-  const since = new Date(now().getTime() - CUSTOMER_HISTORY_DAYS * DAY_MS);
-  const rows = await BookingModel.find({ customerPhone: phone, startsAt: { $gte: since } })
-    .sort({ startsAt: -1 })
-    .limit(CUSTOMER_HISTORY_LIMIT)
-    .lean<BookingRecord[]>()
-    .exec();
-  return withNames(rows);
-}
-
-/** Pending requests created after `since`, oldest first: drives the admin "new request" toasts. */
-export async function pendingCreatedSince(since: Date): Promise<BookingDto[]> {
-  const rows = await BookingModel.find({ status: "pending", createdAt: { $gt: since } })
-    .sort({ createdAt: 1 })
-    .limit(10)
-    .lean<BookingRecord[]>()
-    .exec();
-  return withNames(rows);
+  const paid = booking.payment?.status === "paid";
+  return transition(id, ["pending", "awaiting_payment", "confirmed"], {
+    status: "cancelled",
+    ...(paid ? { "payment.status": "refund_required" } : {}),
+  });
 }

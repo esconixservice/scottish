@@ -37,3 +37,12 @@ export function formatPhone(phone: string): string {
   const digits = phone.replace(/\D/g, "").slice(-10);
   return digits.length === 10 ? `+91 ${digits.slice(0, 5)} ${digits.slice(5)}` : phone;
 }
+
+/** Booking codes look like SC-4821. */
+export const BOOKING_CODE_PATTERN = /^SC-\d{4}$/;
+
+/** Uppercases and adds the dash, so "sc4821" and "4821" both become "SC-4821". */
+export function normalizeBookingCode(value: string): string {
+  const digits = value.toUpperCase().replace(/^\s*SC/, "").replace(/\D/g, "");
+  return `SC-${digits}`;
+}

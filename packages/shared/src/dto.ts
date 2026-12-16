@@ -1,4 +1,4 @@
-import type { BookingSource, BookingStatus, SlotState, UnitStatus, UnitType } from "./enums";
+import type { BookingSource, BookingStatus, MembershipTier, PaymentStatus, SlotState, UnitStatus, UnitType } from "./enums";
 
 /** "YYYY-MM-DD" business date in Asia/Kolkata. */
 export type IsoDate = string;
@@ -66,8 +66,19 @@ export interface AvailabilityDto {
 
 // ---------- Bookings ----------
 
+export interface BookingPaymentDto {
+  status: PaymentStatus;
+  razorpayOrderId: string;
+  razorpayPaymentId: string | null;
+  /** Amount charged, in paise (Razorpay's unit). */
+  amountPaise: number;
+  paidAt: IsoDateTime | null;
+}
+
 export interface BookingDto {
   id: string;
+  /** Short code the customer quotes and uses to look the booking up: "SC-4821". */
+  code: string;
   unitId: string;
   unitName: string;
   unitType: UnitType;
@@ -78,13 +89,18 @@ export interface BookingDto {
   endsAt: IsoDateTime;
   customerName: string;
   customerPhone: string;
-  /** Saved hourly rate and estimated total for this booking; null when the rate was unset. */
+  /** Hourly rate snapshotted by the server at booking time; null when the rate was unset. */
   pricePerHour: number | null;
-  estimatedAmount: number | null;
+  /** Price in rupees: the rate for 1 hour, half the rate for 30 minutes. Always computed on the server. */
+  amount: number | null;
   status: BookingStatus;
   source: BookingSource;
   rejectionReason: string | null;
-  approvedAt: IsoDateTime | null;
+  confirmedAt: IsoDateTime | null;
+  /** When an `awaiting_payment` booking releases its slot. Null for every other status. */
+  holdExpiresAt: IsoDateTime | null;
+  /** Present when the booking was paid (or is being paid) online. */
+  payment: BookingPaymentDto | null;
   createdAt: IsoDateTime;
   updatedAt: IsoDateTime;
 }
@@ -94,14 +110,47 @@ export interface CreateBookingInput {
   businessDate: IsoDate;
   /** Clock hour the booking starts at; may end in .5 (20.5 = 8:30 PM). */
   startHour: number;
-  /** 0.5 or 1. Defaults to 1 when omitted (older clients). */
+  /** 0.5 or 1. Defaults to 1 when omitted. */
   durationHours?: number;
   customerName: string;
   customerPhone: string;
 }
 
+/** What the browser needs to open Razorpay Checkout. Never contains the key secret. */
+export interface CheckoutDto {
+  keyId: string;
+  orderId: string;
+  amountPaise: number;
+  currency: "INR";
+  bookingId: string;
+  /** The slot is released at this instant unless payment has been verified. */
+  expiresAt: IsoDateTime;
+  businessName: string;
+  description: string;
+  prefill: { name: string; contact: string };
+}
+
+export interface CreateBookingResponse {
+  booking: BookingDto;
+  /** Present when online payment is on: open Razorpay Checkout with it. */
+  checkout: CheckoutDto | null;
+}
+
+export interface VerifyPaymentInput {
+  bookingId: string;
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  razorpaySignature: string;
+}
+
+/** Sent when the customer closes Checkout or the payment fails, to free the slot at once. */
+export interface ReleasePaymentInput {
+  bookingId: string;
+  razorpayOrderId: string;
+}
+
 export interface CancelBookingInput {
-  /** Required for customers; admins cancel with their token instead. */
+  /** Required for customers; admins cancel with their session instead. */
   phone?: string;
 }
 
@@ -155,37 +204,6 @@ export interface UpdateBlockedSlotInput {
   reason: string;
 }
 
-// ---------- Food ----------
-
-export interface FoodItemDto {
-  id: string;
-  name: string;
-  category: string;
-  description: string;
-  imageUrl: string;
-  price: number | null;
-  isAvailable: boolean;
-  sortOrder: number;
-}
-
-/** Customer-facing menu item: prices are hidden for now. */
-export type PublicFoodItemDto = Omit<FoodItemDto, "price" | "isAvailable">;
-
-export interface FoodCategoryDto {
-  name: string;
-  count: number;
-}
-
-export interface UpsertFoodItemInput {
-  name: string;
-  category: string;
-  description?: string;
-  imageUrl?: string;
-  price?: number | null;
-  isAvailable?: boolean;
-  sortOrder?: number;
-}
-
 // ---------- Settings ----------
 
 export interface OperatingHours {
@@ -196,18 +214,137 @@ export interface OperatingHours {
   slotDurationHours: number;
 }
 
+/** Hourly rate per game, in rupees. Null until the admin sets it. */
+export type HourlyRates = Record<UnitType, number | null>;
+
+export interface ContactDetails {
+  address: string;
+  /** 10-digit Indian mobile, or empty. */
+  phone: string;
+  /** 10-digit WhatsApp number, or empty. */
+  whatsapp: string;
+  /** Instagram handle without the @, or empty. */
+  instagram: string;
+  /** Link that opens the club in Google Maps, or empty. */
+  mapLink: string;
+  /** Google Maps embed URL for the location section. Empty derives one from the address. */
+  mapEmbedUrl: string;
+  /** Optional WhatsApp community invite shown after booking. */
+  whatsappCommunityUrl: string;
+}
+
 export interface SettingsDto extends OperatingHours {
   arenaName: string;
   bookingWindowDays: number;
-  ps5PricePerHour: number | null;
-  poolPricePerHour: number | null;
+  hourlyRates: HourlyRates;
+  /** Admin toggle. On: customers pay with Razorpay and bookings confirm automatically. */
+  onlinePaymentEnabled: boolean;
+  contact: ContactDetails;
+  /** Subtitle on the home page's Membership card. */
+  membershipSubtitle: string;
 }
 
-export interface PublicSettingsDto extends Omit<SettingsDto, "ps5PricePerHour" | "poolPricePerHour"> {
+/** Admin view of settings, plus facts about the server's payment configuration. */
+export interface AdminSettingsDto extends SettingsDto {
+  /** RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are set. Online payment can't be turned on without them. */
+  paymentsConfigured: boolean;
+  /** RAZORPAY_WEBHOOK_SECRET is set. */
+  webhookConfigured: boolean;
+  /** "test" for rzp_test_ keys, "live" for rzp_live_ keys, null when unset. */
+  paymentsMode: "test" | "live" | null;
+}
+
+export interface PublicSettingsDto extends SettingsDto {
   timeZone: string;
 }
 
-export type UpdateSettingsInput = Partial<SettingsDto>;
+export interface UpdateSettingsInput {
+  arenaName?: string;
+  openHour?: number;
+  closeHour?: number;
+  bookingWindowDays?: number;
+  hourlyRates?: Partial<HourlyRates>;
+  onlinePaymentEnabled?: boolean;
+  contact?: Partial<ContactDetails>;
+  membershipSubtitle?: string;
+}
+
+// ---------- Membership and offers (display only) ----------
+
+export interface MembershipPlanDto {
+  id: string;
+  name: string;
+  /** Card look: metallic silver, gold, or `tierColor` for custom. */
+  tier: MembershipTier;
+  /** Hex colour (#RRGGBB) used when tier is "custom"; empty otherwise. */
+  tierColor: string;
+  /** Display price in rupees. */
+  price: number;
+  /** Free text: "1 month", "3 months", "Per year". */
+  duration: string;
+  benefits: string[];
+  isVisible: boolean;
+  sortOrder: number;
+}
+export type PublicMembershipPlanDto = Omit<MembershipPlanDto, "isVisible">;
+export interface UpsertMembershipPlanInput {
+  name: string;
+  tier?: MembershipTier;
+  tierColor?: string;
+  price: number;
+  duration: string;
+  benefits: string[];
+  isVisible?: boolean;
+}
+
+export interface OfferDto {
+  id: string;
+  /** Small chip above the offer: "STUDENT SPECIAL". */
+  tag: string;
+  /** Name of the offer, used in the admin list and as the card's accessible name. */
+  title: string;
+  /** The big text: "FLAT 25%". */
+  value: string;
+  /** Shown beside the value: "OFF". */
+  valueLabel: string;
+  /** Games the offer applies to; empty means every game. */
+  games: UnitType[];
+  /** "11 AM – 5 PM, Mon–Fri". */
+  timeText: string;
+  /** Last day the offer runs (IST). Hidden from the public site after it. Null = no end date. */
+  validTill: IsoDate | null;
+  imageUrl: string;
+  isVisible: boolean;
+  sortOrder: number;
+}
+export type PublicOfferDto = Omit<OfferDto, "isVisible">;
+export interface UpsertOfferInput {
+  title: string;
+  tag?: string;
+  value: string;
+  valueLabel?: string;
+  games?: UnitType[];
+  timeText?: string;
+  validTill?: IsoDate | null;
+  imageUrl?: string;
+  isVisible?: boolean;
+}
+
+/** New order of a display-only list: every id, top to bottom. */
+export interface ReorderInput {
+  ids: string[];
+}
+
+/** Signed parameters for one direct browser upload to Cloudinary. Never contains the API secret. */
+export interface UploadSignatureDto {
+  cloudName: string;
+  apiKey: string;
+  timestamp: number;
+  signature: string;
+  folder: string;
+  /** POST the file here as multipart form data with the fields above. */
+  uploadUrl: string;
+}
 
 // ---------- Auth ----------
 
@@ -229,26 +366,23 @@ export interface LoginResponse {
   admin: AdminDto;
 }
 
-export interface SocketTokenResponse {
-  token: string;
-  expiresIn: number;
-}
-
 // ---------- Dashboard ----------
 
 export interface DashboardStatsDto {
   todayBookings: number;
   pendingCount: number;
-  approvedToday: number;
+  confirmedToday: number;
   unitsInUse: number;
   totalUnits: number;
   estimatedBookingValueToday: number | null;
-  unpricedApprovedToday: number;
+  unpricedConfirmedToday: number;
+  /** Money received through Razorpay for today's session, in rupees. */
+  paidOnlineToday: number;
 }
 
 export interface DailyEstimatedSalesDto {
   date: IsoDate;
-  /** Null means at least one approved booking on this date has no saved estimate. */
+  /** Null means at least one confirmed booking on this date has no saved price. */
   estimatedBookingValue: number | null;
   bookingCount: number;
   missingEstimateCount: number;
@@ -257,7 +391,7 @@ export interface DailyEstimatedSalesDto {
 export interface BookingsPerDayPoint {
   date: IsoDate;
   total: number;
-  approved: number;
+  confirmed: number;
   pending: number;
 }
 

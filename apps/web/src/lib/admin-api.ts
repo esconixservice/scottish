@@ -2,6 +2,7 @@
 
 import type {
   AdminDto,
+  AdminSettingsDto,
   AvailabilityDto,
   BlockedSlotDto,
   BookingDto,
@@ -12,20 +13,22 @@ import type {
   CreateUnitInput,
   DashboardStatsDto,
   DailyEstimatedSalesDto,
-  FoodItemDto,
+  MembershipPlanDto,
+  OfferDto,
   IsoDate,
   Paginated,
   PeakHourPoint,
-  SettingsDto,
   StatusSplitPoint,
   UnitDto,
   UnitType,
   UpdateSettingsInput,
   UpdateUnitInput,
   UpdateUnitStatusInput,
-  UpsertFoodItemInput,
+  UploadSignatureDto,
+  UpsertMembershipPlanInput,
+  UpsertOfferInput,
   UsageByTypePoint,
-} from "@district-viii/shared";
+} from "@scottish/shared";
 import { ADMIN_REQUEST_HEADER } from "./admin-session";
 import { ApiError, isApiErrorBody } from "./api-error";
 
@@ -130,7 +133,8 @@ export const adminApi = {
   // Bookings
   bookings: (filters: BookingListQuery) =>
     adminRequest<Paginated<BookingDto>>(`/bookings${query({ ...filters })}`),
-  approve: (id: string) => adminRequest<BookingDto>(`/bookings/${id}/approve`, { method: "PATCH" }),
+  /** Only after the admin has phoned the customer (see AcceptDialog). */
+  confirm: (id: string) => adminRequest<BookingDto>(`/bookings/${id}/confirm`, { method: "PATCH" }),
   reject: (id: string, reason?: string) =>
     adminRequest<BookingDto>(`/bookings/${id}/reject`, { method: "PATCH", body: reason ? { reason } : {} }),
   cancel: (id: string) => adminRequest<BookingDto>(`/bookings/${id}/cancel`, { method: "PATCH", body: {} }),
@@ -158,18 +162,53 @@ export const adminApi = {
   unblockSlot: (id: string) => adminRequest<void>(`/admin/slots/${id}`, { method: "DELETE" }),
 
   // Settings
-  settings: () => adminRequest<SettingsDto>("/admin/settings"),
+  settings: () => adminRequest<AdminSettingsDto>("/admin/settings"),
   updateSettings: (input: UpdateSettingsInput) =>
-    adminRequest<SettingsDto>("/admin/settings", { method: "PUT", body: input }),
+    adminRequest<AdminSettingsDto>("/admin/settings", { method: "PUT", body: input }),
 
-  // Food
-  food: () => adminRequest<FoodItemDto[]>("/admin/food"),
-  createFood: (input: UpsertFoodItemInput) => adminRequest<FoodItemDto>("/admin/food", { method: "POST", body: input }),
-  updateFood: (id: string, input: Partial<UpsertFoodItemInput>) =>
-    adminRequest<FoodItemDto>(`/admin/food/${id}`, { method: "PATCH", body: input }),
-  toggleFood: (id: string) => adminRequest<FoodItemDto>(`/admin/food/${id}/toggle`, { method: "PATCH" }),
-  deleteFood: (id: string) => adminRequest<void>(`/admin/food/${id}`, { method: "DELETE" }),
+  // Display content
+  membership: contentApi<MembershipPlanDto, UpsertMembershipPlanInput>("membership"),
+  offers: contentApi<OfferDto, UpsertOfferInput>("offers"),
+
+  // Media
+  uploadsConfigured: () => adminRequest<{ configured: boolean }>("/admin/media/sign"),
+  signUpload: () => adminRequest<UploadSignatureDto>("/admin/media/sign", { method: "POST" }),
 };
+
+/** CRUD + reorder for one display-only list (membership, offers). */
+function contentApi<Item, Input>(name: "membership" | "offers") {
+  return {
+    list: () => adminRequest<Item[]>(`/admin/${name}`),
+    create: (input: Input) => adminRequest<Item>(`/admin/${name}`, { method: "POST", body: input }),
+    update: (id: string, input: Partial<Input>) => adminRequest<Item>(`/admin/${name}/${id}`, { method: "PATCH", body: input }),
+    remove: (id: string) => adminRequest<void>(`/admin/${name}/${id}`, { method: "DELETE" }),
+    reorder: (ids: string[]) => adminRequest<Item[]>(`/admin/${name}/reorder`, { method: "PUT", body: { ids } }),
+  };
+}
+
+export type ContentApi<Item, Input> = ReturnType<typeof contentApi<Item, Input>>;
+
+/** Uploads one image straight to Cloudinary with a server-signed request. Returns its URL and public id. */
+export async function uploadImage(file: File): Promise<{ imageUrl: string; publicId: string }> {
+  const signed = await adminApi.signUpload();
+  const form = new FormData();
+  form.append("file", file);
+  form.append("api_key", signed.apiKey);
+  form.append("timestamp", String(signed.timestamp));
+  form.append("signature", signed.signature);
+  form.append("folder", signed.folder);
+  let response: Response;
+  try {
+    response = await fetch(signed.uploadUrl, { method: "POST", body: form });
+  } catch {
+    throw new ApiError(0, "Upload failed. Check your connection and try again.");
+  }
+  const data = (await response.json().catch(() => ({}))) as { secure_url?: string; public_id?: string; error?: { message?: string } };
+  if (!response.ok || !data.secure_url || !data.public_id) {
+    throw new ApiError(response.status, data.error?.message ?? "Upload failed");
+  }
+  return { imageUrl: data.secure_url, publicId: data.public_id };
+}
 
 export const adminKeys = {
   all: ["admin"] as const,
@@ -186,5 +225,6 @@ export const adminKeys = {
   blockedSlots: (date: IsoDate) => ["admin", "slots", date] as const,
   blockedSlotsAll: ["admin", "slots"] as const,
   settings: ["admin", "settings"] as const,
-  food: ["admin", "food"] as const,
+  content: (name: "membership" | "offers") => ["admin", "content", name] as const,
+  uploads: ["admin", "uploads"] as const,
 };

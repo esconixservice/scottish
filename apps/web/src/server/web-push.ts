@@ -2,7 +2,7 @@ import "server-only";
 
 import { after } from "next/server";
 import * as webpush from "web-push";
-import { type BookingDto, formatSlotRange } from "@district-viii/shared";
+import { type BookingDto, formatSlotRange } from "@scottish/shared";
 import { AdminDeviceSubscriptionModel } from "./models";
 
 interface VapidConfig {

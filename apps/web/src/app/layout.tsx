@@ -1,33 +1,34 @@
 import type { Metadata, Viewport } from "next";
-import { Anton, Manrope } from "next/font/google";
+import { Fraunces, Inter } from "next/font/google";
 import { Providers } from "@/components/Providers";
+import { BRAND } from "@/lib/brand";
 import { THEME_COLOR_INK } from "@/lib/theme";
 import "./globals.css";
 
-const anton = Anton({
-  weight: "400",
+const fraunces = Fraunces({
   subsets: ["latin"],
-  variable: "--font-anton",
+  variable: "--font-fraunces",
   display: "swap",
+  axes: ["opsz", "SOFT"],
 });
 
-const manrope = Manrope({
+const inter = Inter({
   subsets: ["latin"],
-  variable: "--font-manrope",
+  variable: "--font-inter",
   display: "swap",
 });
 
 export const metadata: Metadata = {
   title: {
-    default: "District VIII · Pool · PS5 · Food",
-    template: "%s · District VIII",
+    default: `${BRAND.name} · ${BRAND.games}`,
+    template: `%s · ${BRAND.name}`,
   },
-  description: "District VIII, Panoor: eight-ball pool, PS5 stations and food. Check live availability and book.",
-  applicationName: "District VIII",
+  description: `${BRAND.name}, ${BRAND.region}: snooker, pool and PS5. ${BRAND.tagline} Check live table availability and book in seconds.`,
+  applicationName: BRAND.name,
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
-    title: "District VIII",
+    title: BRAND.shortName,
     statusBarStyle: "black-translucent",
   },
 };
@@ -41,8 +42,8 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${anton.variable} ${manrope.variable} antialiased`}>
-      <body className="bg-ink font-sans text-white">
+    <html lang="en-IN" suppressHydrationWarning className={`${fraunces.variable} ${inter.variable} antialiased`}>
+      <body className="bg-ink font-sans text-text">
         <Providers>{children}</Providers>
       </body>
     </html>

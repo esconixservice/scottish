@@ -1,3 +1,3 @@
-# @district-viii/web
+# @scottish/web
 
-The whole District VIII product: customer app, admin panel and the `/api` backend (Next.js). See the [root README](../../README.md) for setup, deployment and the API overview.
+The whole Scottish Club product: website, admin dashboard and the `/api` backend (Next.js). See the [root README](../../README.md) for setup, Razorpay, deployment and the API overview.

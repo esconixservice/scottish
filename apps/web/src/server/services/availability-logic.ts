@@ -12,7 +12,7 @@ import {
   slotStart,
   type UnitAvailabilitySummary,
   type UnitStatus,
-} from "@district-viii/shared";
+} from "@scottish/shared";
 
 /**
  * Pure availability rules, free of the database so they can be unit tested
@@ -32,7 +32,8 @@ export interface SlotHold {
   startHour: number;
   /** Hours the booking covers; defaults to 1 (bookings made before half-hour slots). */
   durationHours?: number;
-  status: "pending" | "approved";
+  /** "pending" covers admin-confirmation requests and live payment holds; "confirmed" is booked. */
+  status: "pending" | "confirmed";
 }
 
 export interface SlotBlock {
@@ -55,8 +56,8 @@ export class SlotIndex {
       // A booking holds every cell it covers: a 1-hour booking at 8 PM holds 8:00 and 8:30.
       for (const startHour of coveredStartHours(hold.startHour, hold.durationHours ?? 1)) {
         const key = slotKey(hold.unitId, hold.businessDate, startHour);
-        // Approved wins if both somehow exist.
-        if (this.holds.get(key) !== "approved") this.holds.set(key, hold.status);
+        // Confirmed wins if both somehow exist.
+        if (this.holds.get(key) !== "confirmed") this.holds.set(key, hold.status);
       }
     }
     for (const block of blocks) this.blocks.add(slotKey(block.unitId, block.businessDate, block.startHour));
@@ -90,7 +91,7 @@ export function slotState(params: {
   if (unit.status === "maintenance") return "maintenance";
 
   const hold = index.hold(unit.id, businessDate, startHour);
-  if (hold === "approved") return "booked";
+  if (hold === "confirmed") return "booked";
   if (hold === "pending") return "pending";
 
   if (index.isBlocked(unit.id, businessDate, startHour)) return "busy";

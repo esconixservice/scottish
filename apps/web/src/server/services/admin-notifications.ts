@@ -1,6 +1,6 @@
 import "server-only";
 
-import { type AdminDto, type BookingDto, formatSlotRange } from "@district-viii/shared";
+import { type AdminDto, type BookingDto, formatSlotRange } from "@scottish/shared";
 import { AdminBookingNotificationModel, type AdminBookingNotificationRecord } from "../models";
 import { bumpLive } from "../live";
 import { scheduleBookingPush } from "../web-push";

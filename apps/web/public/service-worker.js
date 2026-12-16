@@ -7,12 +7,12 @@ self.addEventListener("push", (event) => {
     payload = { body: raw || "A new booking was received." };
   }
 
-  const title = typeof payload.title === "string" ? payload.title : "New District VIII booking";
+  const title = typeof payload.title === "string" ? payload.title : "New Scottish Club booking";
   const options = {
     body: typeof payload.body === "string" ? payload.body : "A customer booked a gaming slot.",
     icon: "/icon.svg",
     badge: "/icon.svg",
-    tag: typeof payload.bookingId === "string" ? `booking-${payload.bookingId}` : "district-viii-booking",
+    tag: typeof payload.bookingId === "string" ? `booking-${payload.bookingId}` : "scottish-booking",
     data: { url: typeof payload.url === "string" ? payload.url : "/admin/bookings" },
   };
   event.waitUntil(self.registration.showNotification(title, options));

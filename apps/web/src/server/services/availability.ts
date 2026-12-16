@@ -6,17 +6,17 @@ import {
   businessDateOf,
   diffDays,
   type IsoDate,
-  SLOT_HOLDING_STATUSES,
   slotHours,
   UNIT_TYPES,
   type UnitType,
   type UnitsSummaryDto,
-} from "@district-viii/shared";
+} from "@scottish/shared";
 import type { Types } from "mongoose";
 import { now } from "../clock";
 import { badRequest } from "../http";
 import { BlockedSlotModel, BookingModel, type UnitRecord } from "../models";
 import { buildSlots, type SlotHold, SlotIndex, summarize, type UnitState } from "./availability-logic";
+import { occupyingFilter, sweepExpiredHoldsThrottled } from "./bookings";
 import { getSettings } from "./settings";
 import { effectiveStatus, findActiveUnits, toUnitDto } from "./units";
 
@@ -29,7 +29,7 @@ interface HoldRow {
   businessDate: string;
   startHour: number;
   durationHours?: number;
-  status: SlotHold["status"];
+  status: "pending" | "awaiting_payment" | "confirmed";
 }
 
 interface BlockRow {
@@ -42,12 +42,14 @@ function toUnitState(unit: UnitRecord, at: Date): UnitState {
   return { id: String(unit._id), status: effectiveStatus(unit, at), busyUntil: unit.busyUntil };
 }
 
-async function slotIndex(units: readonly UnitRecord[], dates: IsoDate[]): Promise<SlotIndex> {
+async function slotIndex(units: readonly UnitRecord[], dates: IsoDate[], at: Date): Promise<SlotIndex> {
   if (units.length === 0) return new SlotIndex([], []);
+  await sweepExpiredHoldsThrottled();
   const unitIds = units.map((unit) => unit._id);
   const [holds, blocks] = await Promise.all([
     BookingModel.find(
-      { unitId: { $in: unitIds }, businessDate: { $in: dates }, status: { $in: SLOT_HOLDING_STATUSES } },
+      // Lapsed payment holds are excluded here, whether or not the sweep has run yet.
+      { unitId: { $in: unitIds }, businessDate: { $in: dates }, ...occupyingFilter(at) },
       { unitId: 1, businessDate: 1, startHour: 1, durationHours: 1, status: 1 },
     )
       .lean<HoldRow[]>()
@@ -57,7 +59,11 @@ async function slotIndex(units: readonly UnitRecord[], dates: IsoDate[]): Promis
       .exec(),
   ]);
   return new SlotIndex(
-    holds.map((hold) => ({ ...hold, unitId: String(hold.unitId) })),
+    holds.map((hold): SlotHold => ({
+      ...hold,
+      unitId: String(hold.unitId),
+      status: hold.status === "confirmed" ? "confirmed" : "pending",
+    })),
     blocks.map((block) => ({ ...block, unitId: String(block.unitId) })),
   );
 }
@@ -69,7 +75,7 @@ export async function getAvailability(type: UnitType, date: IsoDate): Promise<Av
   if (offset < -VIEW_DAYS_BACK || offset > VIEW_DAYS_AHEAD) throw badRequest("Date is outside the viewable range");
 
   const units = await findActiveUnits(type);
-  const index = await slotIndex(units, [date]);
+  const index = await slotIndex(units, [date], at);
   return {
     type,
     date,
@@ -88,7 +94,7 @@ export async function getUnitsSummary(): Promise<UnitsSummaryDto> {
   const today = businessDateOf(at, hours);
   const units = await findActiveUnits();
   // Today's and tomorrow's sessions cover every slot nextFreeAt can walk into.
-  const index = await slotIndex(units, [today, addDays(today, 1)]);
+  const index = await slotIndex(units, [today, addDays(today, 1)], at);
 
   const entries = UNIT_TYPES.map((type) => {
     const ofType = units.filter((unit) => unit.type === type).map((unit) => toUnitState(unit, at));

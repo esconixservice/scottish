@@ -6,17 +6,19 @@ import {
   formatPhone,
   formatSlotRange,
   type IsoDate,
-} from "@district-viii/shared";
+  UNIT_TYPE_LABELS,
+  UNIT_TYPES,
+} from "@scottish/shared";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { CalendarCheck2, CheckCheck, Hourglass, Inbox, IndianRupee, type LucideIcon, MonitorPlay } from "lucide-react";
+import { CalendarCheck2, CheckCheck, CreditCard, Hourglass, Inbox, IndianRupee, type LucideIcon, MonitorPlay } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { AdminButton, AdminCard, EmptyState, Skeleton } from "@/components/admin/ui";
 import { CountUp } from "@/components/CountUp";
 import { adminApi, adminKeys } from "@/lib/admin-api";
-import { RejectDialog, useBookingActions } from "./booking-actions";
+import { AcceptDialog, RejectDialog, useBookingActions } from "./booking-actions";
 import { useAdminToday } from "./use-admin-today";
 
 const chartLoading = () => <Skeleton className="size-full" />;
@@ -27,6 +29,8 @@ const UsageDonut = dynamic(() => import("@/components/admin/charts/DashboardChar
 const StatusSplitChart = dynamic(() => import("@/components/admin/charts/DashboardCharts").then((m) => m.StatusSplitChart), { ssr: false, loading: chartLoading });
 
 const IST_DATE = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long" });
+/** Legend swatches; the donut uses the same tokens (felt, olive, yellow). */
+const TYPE_SWATCH = { snooker: "bg-felt", pool: "bg-olive", ps5: "bg-yellow" } as const;
 const INR = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
 
 export function DashboardScreen() {
@@ -48,15 +52,16 @@ export function DashboardScreen() {
 
   const statCards: { label: string; value: number | null | undefined; icon: LucideIcon; suffix?: string; href: string; currency?: boolean }[] = [
     { label: "Today's bookings", value: stats.data?.todayBookings, icon: CalendarCheck2, href: "/admin/bookings" },
-    { label: "Pending approvals", value: stats.data?.pendingCount, icon: Hourglass, href: "/admin/bookings?status=pending" },
-    { label: "Approved today", value: stats.data?.approvedToday, icon: CheckCheck, href: "/admin/bookings?status=approved" },
+    { label: "Waiting for your call", value: stats.data?.pendingCount, icon: Hourglass, href: "/admin/bookings?status=pending" },
+    { label: "Confirmed today", value: stats.data?.confirmedToday, icon: CheckCheck, href: "/admin/bookings?status=confirmed" },
     {
-      label: "Today's estimated value",
+      label: "Today's booking value",
       value: stats.data?.estimatedBookingValueToday,
       icon: IndianRupee,
-      href: "/admin/bookings?status=approved",
+      href: "/admin/bookings?status=confirmed",
       currency: true,
     },
+    { label: "Paid online today", value: stats.data?.paidOnlineToday, icon: CreditCard, href: "/admin/bookings?status=confirmed", currency: true },
     {
       label: "Units in use now",
       value: stats.data?.unitsInUse,
@@ -69,12 +74,12 @@ export function DashboardScreen() {
   return (
     <div>
       <header className="mb-8">
-        <p className="text-sm font-semibold text-wine-ink/50">{now ? IST_DATE.format(now) : " "}</p>
-        <h1 className="mt-1 max-w-full -skew-x-8 font-display text-[clamp(1.875rem,7vw,3rem)] leading-[1.08] break-words text-wine-ink md:text-5xl">
+        <p className="text-sm font-semibold text-ink/50">{now ? IST_DATE.format(now) : " "}</p>
+        <h1 className="mt-1 max-w-full font-display text-[clamp(1.875rem,7vw,3rem)] leading-[1.08] break-words text-ink md:text-5xl">
           Welcome back{me.data ? `, ${me.data.name}` : ""}
         </h1>
-        <div aria-hidden className="mt-4 h-1 w-48 overflow-hidden rounded-full bg-burgundy/10">
-          <span className="bg-accent-line block h-full w-1/2 motion-safe:animate-accent-slide" />
+        <div aria-hidden className="mt-4 h-1 w-48 overflow-hidden rounded-full bg-felt/10">
+          <span className="block h-full w-1/3 rounded-full bg-felt" />
         </div>
       </header>
 
@@ -88,14 +93,14 @@ export function DashboardScreen() {
           >
             <Link
               href={card.href}
-              className="group flex items-center gap-4 rounded-card-sm border border-burgundy/10 bg-white p-5 shadow-admin transition-[translate,box-shadow] duration-200 outline-none hover:-translate-y-1 hover:shadow-admin-lift focus-visible:ring-2 focus-visible:ring-burgundy"
+              className="group flex items-center gap-4 rounded-card-sm border border-felt/10 bg-white p-5 shadow-admin transition-[translate,box-shadow] duration-200 outline-none hover:-translate-y-1 hover:shadow-admin-lift focus-visible:ring-2 focus-visible:ring-felt"
             >
               <span className="bg-sidebar grid size-12 shrink-0 place-items-center rounded-full text-white shadow-admin-lift">
                 <card.icon aria-hidden strokeWidth={2} className="size-5" />
               </span>
               <span className="min-w-0">
-                <span className="block text-xs font-bold text-wine-ink/55">{card.label}</span>
-                <span className="mt-0.5 flex items-baseline gap-1.5 -skew-x-8 font-display text-4xl leading-none text-wine-ink">
+                <span className="block text-xs font-bold text-ink/55">{card.label}</span>
+                <span className="mt-0.5 flex items-baseline gap-1.5 font-display text-4xl leading-none text-ink">
                   {card.value === undefined ? (
                     <Skeleton className="h-9 w-12" />
                   ) : card.value === null ? (
@@ -105,11 +110,11 @@ export function DashboardScreen() {
                   ) : (
                     <CountUp value={card.value} />
                   )}
-                  {card.suffix && <span className="text-xl text-wine-ink/40">{card.suffix}</span>}
+                  {card.suffix && <span className="text-xl text-ink/40">{card.suffix}</span>}
                 </span>
                 {card.value === null && (
-                  <span className="mt-1 block text-xs font-semibold text-wine-ink/50">
-                    {stats.data?.unpricedApprovedToday ?? 0} approved booking{stats.data?.unpricedApprovedToday === 1 ? " has" : "s have"} no saved estimate.
+                  <span className="mt-1 block text-xs font-semibold text-ink/50">
+                    {stats.data?.unpricedConfirmedToday ?? 0} confirmed booking{stats.data?.unpricedConfirmedToday === 1 ? " has" : "s have"} no saved estimate.
                   </span>
                 )}
               </span>
@@ -122,16 +127,15 @@ export function DashboardScreen() {
         <ChartCard title="Bookings per day" subtitle="Last 7 business days" className="xl:col-span-2" delay={0.2}>
           {charts.perDay.data ? <BookingsPerDayChart data={charts.perDay.data} /> : <Skeleton className="size-full" />}
         </ChartCard>
-        <ChartCard title="Pool vs PS5" subtitle="Approved hours, last 30 days" delay={0.27}>
+        <ChartCard title="Games played" subtitle="Confirmed bookings, last 30 days" delay={0.27}>
           {charts.usage.data ? <UsageDonut data={charts.usage.data} /> : <Skeleton className="size-full" />}
           {charts.usage.data && (
-            <ul className="absolute bottom-4 left-5 flex gap-4 text-xs font-semibold text-wine-ink/70">
-              <li className="flex items-center gap-1.5">
-                <span aria-hidden className="size-2.5 rounded-full bg-burgundy" /> 8 Ball Pool
-              </li>
-              <li className="flex items-center gap-1.5">
-                <span aria-hidden className="size-2.5 rounded-full bg-blush" /> PS5
-              </li>
+            <ul className="absolute bottom-4 left-5 flex gap-4 text-xs font-semibold text-ink/70">
+              {UNIT_TYPES.map((type) => (
+                <li key={type} className="flex items-center gap-1.5">
+                  <span aria-hidden className={`size-2.5 rounded-full ${TYPE_SWATCH[type]}`} /> {UNIT_TYPE_LABELS[type]}
+                </li>
+              ))}
             </ul>
           )}
         </ChartCard>
@@ -141,11 +145,11 @@ export function DashboardScreen() {
         <ChartCard title="Status split" subtitle="All bookings, last 30 days" delay={0.41}>
           {charts.split.data ? <StatusSplitChart data={charts.split.data} /> : <Skeleton className="size-full" />}
         </ChartCard>
-        <ChartCard title="Last 7 Days — Estimated Sales" subtitle="Estimated Booking Value (₹) · approved bookings only" className="xl:col-span-3" delay={0.48}>
+        <ChartCard title="Last 7 Days — Estimated Sales" subtitle="Booking value (₹) · confirmed bookings only" className="xl:col-span-3" delay={0.48}>
           {charts.sales.isPending ? (
             <Skeleton className="size-full" />
           ) : charts.sales.isError && !charts.sales.data ? (
-            <p role="alert" className="grid size-full place-items-center rounded-2xl bg-burgundy/[0.03] px-6 text-center text-sm font-semibold text-burgundy">
+            <p role="alert" className="grid size-full place-items-center rounded-2xl bg-felt/[0.03] px-6 text-center text-sm font-semibold text-felt">
               Could not load estimated sales. Please refresh to try again.
             </p>
           ) : charts.sales.data ? (
@@ -154,13 +158,13 @@ export function DashboardScreen() {
                 <EstimatedSalesBarChart data={charts.sales.data} />
               </div>
               {charts.sales.data.every((day) => day.bookingCount === 0) && (
-                <p className="text-center text-xs font-semibold text-wine-ink/50">No approved bookings in this period. Each day is shown as zero.</p>
+                <p className="text-center text-xs font-semibold text-ink/50">No confirmed bookings in this period. Each day is shown as zero.</p>
               )}
               {charts.sales.data.some((day) => day.missingEstimateCount > 0) && (
-                <p className="text-center text-xs font-semibold text-wine-ink/50">Incomplete days include approved bookings without a saved estimate.</p>
+                <p className="text-center text-xs font-semibold text-ink/50">Incomplete days include confirmed bookings without a saved price.</p>
               )}
               {charts.sales.isError && (
-                <p role="alert" className="text-center text-xs font-semibold text-burgundy">Could not refresh estimated sales; showing the last loaded data.</p>
+                <p role="alert" className="text-center text-xs font-semibold text-felt">Could not refresh estimated sales; showing the last loaded data.</p>
               )}
             </div>
           ) : null}
@@ -181,8 +185,8 @@ function ChartCard({ title, subtitle, className = "", delay, children }: { title
       transition={{ delay, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
     >
       <AdminCard className="relative h-full">
-        <h2 className="font-bold text-wine-ink">{title}</h2>
-        <p className="text-xs text-wine-ink/50">{subtitle}</p>
+        <h2 className="font-bold text-ink">{title}</h2>
+        <p className="text-xs text-ink/50">{subtitle}</p>
         <div className="mt-4 h-60">{children}</div>
       </AdminCard>
     </motion.div>
@@ -192,22 +196,23 @@ function ChartCard({ title, subtitle, className = "", delay, children }: { title
 function PendingRequests({ today }: { today: IsoDate | null }) {
   const filters = { status: "pending" as const, sort: "businessDate" as const, order: "asc" as const, pageSize: 6 };
   const pending = useQuery({ queryKey: adminKeys.bookings(filters), queryFn: () => adminApi.bookings(filters) });
-  const { approve, reject } = useBookingActions();
+  const { confirm, reject } = useBookingActions();
+  const [accepting, setAccepting] = useState<BookingDto | null>(null);
   const [rejecting, setRejecting] = useState<BookingDto | null>(null);
 
   return (
     <AdminCard className="mt-6">
       <div className="mb-3 flex items-center justify-between gap-4">
         <div>
-          <h2 className="flex items-center gap-2 font-bold text-wine-ink">
+          <h2 className="flex items-center gap-2 font-bold text-ink">
             Pending requests
             {pending.data && pending.data.total > 0 && (
-              <span className="rounded-full bg-burgundy px-2 py-0.5 text-[11px] font-extrabold text-white">{pending.data.total}</span>
+              <span className="rounded-full bg-felt px-2 py-0.5 text-[11px] font-extrabold text-white">{pending.data.total}</span>
             )}
           </h2>
-          <p className="text-xs text-wine-ink/50">Soonest first. Approving confirms the slot for the customer.</p>
+          <p className="text-xs text-ink/50">Pay-at-club requests, soonest first. Call the customer, then accept.</p>
         </div>
-        <Link href="/admin/bookings?status=pending" className="text-sm font-bold text-burgundy underline-offset-4 hover:underline">
+        <Link href="/admin/bookings?status=pending" className="text-sm font-bold text-felt underline-offset-4 hover:underline">
           View all
         </Link>
       </div>
@@ -221,7 +226,7 @@ function PendingRequests({ today }: { today: IsoDate | null }) {
       ) : (pending.data?.items.length ?? 0) === 0 ? (
         <EmptyState icon={Inbox} title="All caught up" description="New booking requests appear here instantly." />
       ) : (
-        <ul className="divide-y divide-burgundy/8">
+        <ul className="divide-y divide-felt/8">
           {pending.data?.items.map((booking, index) => (
             <motion.li
               key={booking.id}
@@ -232,21 +237,21 @@ function PendingRequests({ today }: { today: IsoDate | null }) {
               className="flex flex-wrap items-center gap-3 py-3"
             >
               <span aria-hidden className="relative flex size-2.5 shrink-0">
-                <span className="absolute inset-0 rounded-full bg-burgundy-bright motion-safe:animate-ping-soft" />
-                <span className="relative size-2.5 rounded-full bg-burgundy-bright" />
+                <span className="absolute inset-0 rounded-full bg-felt-bright motion-safe:animate-ping-soft" />
+                <span className="relative size-2.5 rounded-full bg-felt-bright" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="font-bold text-wine-ink">
-                  {booking.customerName} <span className="font-semibold text-wine-ink/50">· {formatPhone(booking.customerPhone)}</span>
+                <p className="font-bold text-ink">
+                  {booking.customerName} <span className="font-semibold text-ink/50">· {formatPhone(booking.customerPhone)}</span>
                 </p>
-                <p className="text-sm text-wine-ink/60">
+                <p className="text-sm text-ink/60">
                   {booking.unitName} · {today ? formatBusinessDate(booking.businessDate, today) : booking.businessDate} ·{" "}
                   {formatSlotRange(booking.startHour, booking.durationHours)}
                 </p>
               </div>
               <div className="flex gap-2">
-                <AdminButton size="sm" onClick={() => approve.mutate(booking)} disabled={approve.isPending && approve.variables?.id === booking.id}>
-                  Approve
+                <AdminButton size="sm" onClick={() => setAccepting(booking)} disabled={confirm.isPending && confirm.variables?.id === booking.id}>
+                  Accept
                 </AdminButton>
                 <AdminButton size="sm" variant="outline" onClick={() => setRejecting(booking)}>
                   Reject
@@ -257,6 +262,15 @@ function PendingRequests({ today }: { today: IsoDate | null }) {
         </ul>
       )}
 
+      <AcceptDialog
+        booking={accepting}
+        pending={confirm.isPending}
+        onClose={() => setAccepting(null)}
+        onConfirm={() => {
+          if (accepting) confirm.mutate(accepting);
+          setAccepting(null);
+        }}
+      />
       <RejectDialog
         booking={rejecting}
         pending={reject.isPending}

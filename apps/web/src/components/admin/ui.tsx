@@ -1,6 +1,6 @@
 "use client";
 
-import type { BookingStatus } from "@district-viii/shared";
+import { BOOKING_STATUS_LABELS, type BookingDto, type BookingStatus } from "@scottish/shared";
 import { motion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -16,7 +16,7 @@ import {
 
 export function AdminCard({ className = "", children }: { className?: string; children: ReactNode }) {
   return (
-    <section className={`rounded-card-sm border border-burgundy/10 bg-white p-5 shadow-admin ${className}`}>{children}</section>
+    <section className={`rounded-card-sm border border-felt/10 bg-white p-5 shadow-admin ${className}`}>{children}</section>
   );
 }
 
@@ -24,8 +24,8 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0 max-w-full">
-        <h1 className="-skew-x-8 font-display text-[clamp(1.875rem,7vw,3rem)] leading-[1.08] break-words text-wine-ink md:text-5xl">{title}</h1>
-        {subtitle && <p className="mt-2 text-sm text-wine-ink/60">{subtitle}</p>}
+        <h1 className="font-display text-[clamp(1.875rem,7vw,3rem)] leading-[1.08] break-words text-ink md:text-5xl">{title}</h1>
+        {subtitle && <p className="mt-2 text-sm text-ink/60">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>
@@ -38,8 +38,8 @@ export function EmptyState({ icon: Icon, title, description, action }: { icon: L
       <span className="bg-sidebar grid size-14 place-items-center rounded-full text-white shadow-admin-lift">
         <Icon aria-hidden strokeWidth={1.75} className="size-6" />
       </span>
-      <p className="mt-4 font-bold text-wine-ink">{title}</p>
-      {description && <p className="mt-1 max-w-sm text-sm text-wine-ink/60">{description}</p>}
+      <p className="mt-4 font-bold text-ink">{title}</p>
+      {description && <p className="mt-1 max-w-sm text-sm text-ink/60">{description}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -47,7 +47,7 @@ export function EmptyState({ icon: Icon, title, description, action }: { icon: L
 
 export function Skeleton({ className = "" }: { className?: string }) {
   return (
-    <span aria-hidden className={`relative block overflow-hidden rounded-2xl bg-burgundy/8 ${className}`}>
+    <span aria-hidden className={`relative block overflow-hidden rounded-2xl bg-felt/8 ${className}`}>
       <span className="bg-admin-shimmer absolute inset-0 motion-safe:animate-shimmer" />
     </span>
   );
@@ -60,9 +60,9 @@ type ButtonSize = "sm" | "md";
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary: "bg-sidebar text-white shadow-admin-lift hover:brightness-110 disabled:opacity-50",
-  outline: "border border-burgundy/40 text-burgundy hover:border-burgundy hover:bg-burgundy/5 disabled:opacity-40",
-  ghost: "text-wine-ink/70 hover:bg-burgundy/8 hover:text-wine-ink disabled:opacity-40",
-  light: "bg-white text-burgundy shadow-admin hover:shadow-admin-lift disabled:opacity-50",
+  outline: "border border-felt/40 text-felt hover:border-felt hover:bg-felt/5 disabled:opacity-40",
+  ghost: "text-ink/70 hover:bg-felt/8 hover:text-ink disabled:opacity-40",
+  light: "bg-white text-felt shadow-admin hover:shadow-admin-lift disabled:opacity-50",
 };
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
@@ -80,7 +80,7 @@ export function AdminButton({ variant = "primary", size = "md", icon: Icon, clas
   return (
     <button
       type="button"
-      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-bold transition-[transform,filter,background-color,border-color,box-shadow] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-burgundy focus-visible:ring-offset-2 active:scale-[0.96] disabled:cursor-not-allowed disabled:active:scale-100 ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-bold transition-[transform,filter,background-color,border-color,box-shadow] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-felt focus-visible:ring-offset-2 active:scale-[0.96] disabled:cursor-not-allowed disabled:active:scale-100 ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
       {...button}
     >
       {Icon && <Icon aria-hidden strokeWidth={2.25} className={size === "sm" ? "size-3.5" : "size-4"} />}
@@ -92,22 +92,42 @@ export function AdminButton({ variant = "primary", size = "md", icon: Icon, clas
 // ---------- Status ----------
 
 const STATUS_STYLES: Record<BookingStatus, string> = {
-  pending: "border border-burgundy text-burgundy",
-  approved: "bg-burgundy text-white",
-  rejected: "bg-wine-ink/12 text-wine-ink/75",
-  cancelled: "bg-wine-ink/5 text-wine-ink/50",
+  pending: "border border-felt text-felt",
+  awaiting_payment: "border border-dashed border-ink/30 text-ink/70",
+  confirmed: "bg-felt text-white",
+  rejected: "bg-danger/12 text-danger",
+  cancelled: "bg-ink/5 text-ink/50",
+  expired: "bg-ink/5 text-ink/45",
 };
 
 export function AdminStatusBadge({ status }: { status: BookingStatus }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold capitalize ${STATUS_STYLES[status]}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${STATUS_STYLES[status]}`}>
       {status === "pending" && (
         <span aria-hidden className="relative flex size-1.5">
-          <span className="absolute inset-0 rounded-full bg-burgundy-bright motion-safe:animate-ping-soft" />
-          <span className="relative size-1.5 rounded-full bg-burgundy-bright" />
+          <span className="absolute inset-0 rounded-full bg-felt-bright motion-safe:animate-ping-soft" />
+          <span className="relative size-1.5 rounded-full bg-felt-bright" />
         </span>
       )}
-      {status}
+      {BOOKING_STATUS_LABELS[status]}
+    </span>
+  );
+}
+
+/** Online payment state of a booking; "Pay at club" when it was not paid online. */
+export function PaymentBadge({ booking }: { booking: BookingDto }) {
+  const payment = booking.payment;
+  if (!payment) return <span className="text-[11px] font-semibold text-ink/45">{booking.source === "walk-in" ? "Walk-in" : "Pay at club"}</span>;
+  const style: Record<typeof payment.status, [string, string]> = {
+    paid: ["text-felt", "Paid online"],
+    created: ["text-ink/55", "Payment open"],
+    failed: ["text-ink/45", "Payment failed"],
+    refund_required: ["text-danger", "Refund needed"],
+  };
+  const [className, label] = style[payment.status];
+  return (
+    <span className={`block text-[11px] font-bold ${className}`} title={payment.razorpayPaymentId ?? payment.razorpayOrderId ?? undefined}>
+      {label}
     </span>
   );
 }
@@ -115,17 +135,17 @@ export function AdminStatusBadge({ status }: { status: BookingStatus }) {
 // ---------- Form fields ----------
 
 const FIELD =
-  "w-full rounded-2xl border border-burgundy/15 bg-white px-3.5 text-sm text-wine-ink transition-colors outline-none placeholder:text-wine-ink/35 focus:border-burgundy focus:ring-2 focus:ring-burgundy/20 aria-[invalid=true]:border-burgundy-bright";
+  "w-full rounded-2xl border border-felt/15 bg-white px-3.5 text-sm text-ink transition-colors outline-none placeholder:text-ink/35 focus:border-felt focus:ring-2 focus:ring-felt/20 aria-[invalid=true]:border-danger";
 
 function FieldShell({ id, label, error, hint, children }: { id: string; label: string; error?: string | null; hint?: string; children: ReactNode }) {
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-xs font-bold text-wine-ink/70">
+      <label htmlFor={id} className="mb-1.5 block text-xs font-bold text-ink/70">
         {label}
       </label>
       {children}
       {(error || hint) && (
-        <p id={`${id}-msg`} role={error ? "alert" : undefined} className={`mt-1 text-xs ${error ? "font-semibold text-burgundy-bright" : "text-wine-ink/50"}`}>
+        <p id={`${id}-msg`} role={error ? "alert" : undefined} className={`mt-1 text-xs ${error ? "font-semibold text-danger" : "text-ink/50"}`}>
           {error ?? hint}
         </p>
       )}
@@ -179,8 +199,8 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-burgundy focus-visible:ring-offset-2 disabled:opacity-50 ${
-        checked ? "bg-burgundy" : "bg-wine-ink/15"
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-felt focus-visible:ring-offset-2 disabled:opacity-50 ${
+        checked ? "bg-felt" : "bg-ink/15"
       }`}
     >
       <motion.span
@@ -208,7 +228,7 @@ export function Segmented<T extends string>({
   layoutId: string;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-full border border-burgundy/12 bg-white p-1 shadow-admin [scrollbar-width:none]">
+    <div role="group" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-full border border-felt/12 bg-white p-1 shadow-admin [scrollbar-width:none]">
       {options.map((option) => {
         const active = option.value === value;
         return (
@@ -217,8 +237,8 @@ export function Segmented<T extends string>({
             type="button"
             aria-pressed={active}
             onClick={() => onChange(option.value)}
-            className={`relative h-8 shrink-0 rounded-full px-3.5 text-xs font-bold whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-burgundy ${
-              active ? "text-white" : "text-wine-ink/60 hover:text-wine-ink"
+            className={`relative h-8 shrink-0 rounded-full px-3.5 text-xs font-bold whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-felt ${
+              active ? "text-white" : "text-ink/60 hover:text-ink"
             }`}
           >
             {active && (

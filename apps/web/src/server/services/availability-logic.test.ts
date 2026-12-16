@@ -9,7 +9,7 @@ import {
   slotCells,
   slotHours,
   slotStart,
-} from "@district-viii/shared";
+} from "@scottish/shared";
 import {
   buildSlots,
   isUnitFreeNow,
@@ -125,7 +125,7 @@ describe("slotState", () => {
 
   it("reports maintenance before bookings", () => {
     const index = new SlotIndex(
-      [{ unitId: "u1", businessDate: DATE, startHour: 21, status: "approved" }],
+      [{ unitId: "u1", businessDate: DATE, startHour: 21, status: "confirmed" }],
       [],
     );
     expect(state({ unit: { ...free(), status: "maintenance" }, index })).toBe(
@@ -133,23 +133,23 @@ describe("slotState", () => {
     );
   });
 
-  it("distinguishes approved (booked) from pending holds", () => {
-    const approved = new SlotIndex(
-      [{ unitId: "u1", businessDate: DATE, startHour: 21, status: "approved" }],
+  it("distinguishes confirmed (booked) from pending holds", () => {
+    const confirmed = new SlotIndex(
+      [{ unitId: "u1", businessDate: DATE, startHour: 21, status: "confirmed" }],
       [],
     );
     const pending = new SlotIndex(
       [{ unitId: "u1", businessDate: DATE, startHour: 21, status: "pending" }],
       [],
     );
-    expect(state({ index: approved })).toBe("booked");
+    expect(state({ index: confirmed })).toBe("booked");
     expect(state({ index: pending })).toBe("pending");
   });
 
   it("holds both half hours of a 1-hour booking and only one of a 30-minute booking", () => {
     const index = new SlotIndex(
       [
-        { unitId: "u1", businessDate: DATE, startHour: 20, durationHours: 1, status: "approved" },
+        { unitId: "u1", businessDate: DATE, startHour: 20, durationHours: 1, status: "confirmed" },
         { unitId: "u1", businessDate: DATE, startHour: 22.5, durationHours: 0.5, status: "pending" },
       ],
       [],
@@ -183,12 +183,12 @@ describe("slotState", () => {
   it("ignores holds on other units and dates", () => {
     const index = new SlotIndex(
       [
-        { unitId: "u2", businessDate: DATE, startHour: 21, status: "approved" },
+        { unitId: "u2", businessDate: DATE, startHour: 21, status: "confirmed" },
         {
           unitId: "u1",
           businessDate: "2026-10-22",
           startHour: 21,
-          status: "approved",
+          status: "confirmed",
         },
       ],
       [],
@@ -233,7 +233,7 @@ describe("summary and next free time", () => {
     };
     const index = new SlotIndex(
       [
-        { unitId: "u1", businessDate: DATE, startHour: 20, status: "approved" },
+        { unitId: "u1", businessDate: DATE, startHour: 20, status: "confirmed" },
         { unitId: "u1", businessDate: DATE, startHour: 21, status: "pending" },
       ],
       [{ unitId: "u1", businessDate: DATE, startHour: 22 }],

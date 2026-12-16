@@ -1,6 +1,6 @@
 "use client";
 
-import { formatBusinessDate, formatShortDate, type IsoDate } from "@district-viii/shared";
+import { formatBusinessDate, formatShortDate, type IsoDate } from "@scottish/shared";
 import { motion } from "framer-motion";
 
 interface DateTabsProps {
@@ -10,35 +10,35 @@ interface DateTabsProps {
   onSelect: (date: IsoDate) => void;
 }
 
+/** Day chips: Today, Tomorrow, then weekday names. */
 export function DateTabs({ dates, today, selected, onSelect }: DateTabsProps) {
   return (
-    <div role="group" aria-label="Choose a date" className="flex gap-2 lg:grid lg:grid-cols-3 lg:gap-3">
+    <div role="radiogroup" aria-label="Choose a day" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
       {dates.map((date) => {
         const active = date === selected;
         const label = formatBusinessDate(date, today);
-        const detail = formatShortDate(date).split(" ").slice(1).join(" ");
+        const short = formatShortDate(date);
+        const [weekday, ...rest] = short.split(" ");
+        const title = label === short ? weekday : label;
         return (
           <button
             key={date}
             type="button"
-            aria-pressed={active}
-            aria-label={`${label}, ${formatShortDate(date)}`}
+            role="radio"
+            aria-checked={active}
+            aria-label={`${label}, ${short}`}
             onClick={() => onSelect(date)}
-            className={`relative flex flex-1 flex-col items-center rounded-full px-3 py-2 transition-[color,transform] duration-200 outline-none focus-visible:ring-2 focus-visible:ring-blush active:scale-95 ${
-              active ? "text-burgundy" : "text-white"
+            className={`relative flex min-w-20 flex-1 shrink-0 flex-col items-center rounded-2xl px-3 py-2 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-felt-bright ${
+              active ? "text-text" : "text-text/75 hover:text-text"
             }`}
           >
-            {active && (
-              <motion.span
-                layoutId="date-tab-active"
-                aria-hidden
-                className="absolute inset-0 rounded-full bg-white shadow-handle"
-                transition={{ type: "spring", stiffness: 420, damping: 34 }}
-              />
+            {active ? (
+              <motion.span layoutId="date-tab" aria-hidden className="absolute inset-0 rounded-2xl bg-felt" transition={{ type: "spring", stiffness: 420, damping: 34 }} />
+            ) : (
+              <span aria-hidden className="absolute inset-0 rounded-2xl border border-text/12" />
             )}
-            {!active && <span aria-hidden className="absolute inset-0 rounded-full border border-white/15" />}
-            <span className="relative text-sm font-bold">{label === formatShortDate(date) ? label.split(" ")[0] : label}</span>
-            <span className={`relative text-[10px] font-semibold ${active ? "text-burgundy/80" : "text-blush/80"}`}>{detail}</span>
+            <span className="relative text-sm font-bold">{title}</span>
+            <span className={`relative text-[11px] font-medium ${active ? "text-text/85" : "text-muted"}`}>{rest.join(" ")}</span>
           </button>
         );
       })}

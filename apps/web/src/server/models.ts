@@ -4,13 +4,18 @@ import {
   BOOKING_SOURCES,
   BOOKING_STATUSES,
   type BookingSource,
+  MEMBERSHIP_TIERS,
+  type MembershipTier,
+  PAYMENT_STATUSES,
+  type PaymentStatus,
   type BookingStatus,
   SLOT_HOLDING_STATUSES,
   UNIT_STATUSES,
   UNIT_TYPES,
   type UnitStatus,
   type UnitType,
-} from "@district-viii/shared";
+} from "@scottish/shared";
+import { randomInt } from "node:crypto";
 import mongoose, { type Model, Schema, type Types } from "mongoose";
 
 /** Reuses compiled models across hot reloads and warm serverless invocations. */
@@ -59,6 +64,8 @@ export const UnitModel = defineModel("Unit", UnitSchema);
 // ---------- Booking ----------
 
 export interface Booking {
+  /** Short customer-facing code, "SC-4821". Not unique on its own: lookups need phone and code together. */
+  code: string;
   unitId: Types.ObjectId;
   unitType: UnitType;
   /** Business session date (YYYY-MM-DD, Asia/Kolkata). 1 AM slots belong to the previous day. */
@@ -74,18 +81,46 @@ export interface Booking {
   customerName: string;
   /** Canonical 10-digit Indian mobile number. */
   customerPhone: string;
-  /** Rate and calculated estimate snapshotted at booking creation. Null if no rate was configured. */
+  /** Rate and price snapshotted by the server at booking creation. Null if no rate was configured. */
   pricePerHour: number | null;
-  estimatedAmount: number | null;
+  amount: number | null;
   status: BookingStatus;
   source: BookingSource;
   rejectionReason: string | null;
-  approvedAt: Date | null;
+  confirmedAt: Date | null;
+  /** Set only while status is awaiting_payment: the slot frees itself at this instant. */
+  holdExpiresAt: Date | null;
+  payment: BookingPayment | null;
 }
+
+export interface BookingPayment {
+  status: PaymentStatus;
+  razorpayOrderId: string;
+  razorpayPaymentId: string | null;
+  amountPaise: number;
+  paidAt: Date | null;
+}
+
+const BookingPaymentSchema = new Schema<BookingPayment>(
+  {
+    status: { type: String, required: true, enum: PAYMENT_STATUSES, default: "created" },
+    razorpayOrderId: { type: String, required: true },
+    razorpayPaymentId: { type: String, default: null },
+    amountPaise: { type: Number, required: true, min: 100 },
+    paidAt: { type: Date, default: null },
+  },
+  { _id: false },
+);
 export type BookingRecord = Booking & { _id: Types.ObjectId } & Timestamps;
+
+/** "SC-" and 4 random digits. Paired with the phone number it identifies a booking for the customer. */
+export function newBookingCode(): string {
+  return `SC-${randomInt(1000, 10000)}`;
+}
 
 const BookingSchema = new Schema<Booking>(
   {
+    code: { type: String, required: true, match: /^SC-\d{4}$/, default: newBookingCode },
     unitId: { type: Schema.Types.ObjectId, ref: "Unit", required: true },
     unitType: { type: String, required: true, enum: UNIT_TYPES },
     businessDate: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
@@ -96,19 +131,23 @@ const BookingSchema = new Schema<Booking>(
     customerName: { type: String, required: true, trim: true, minlength: 2, maxlength: 60 },
     customerPhone: { type: String, required: true, match: /^[6-9]\d{9}$/ },
     pricePerHour: { type: Number, min: 0, max: 100_000, default: null },
-    estimatedAmount: { type: Number, min: 0, max: 400_000, default: null },
+    amount: { type: Number, min: 0, max: 400_000, default: null },
     status: { type: String, required: true, enum: BOOKING_STATUSES, default: "pending" },
     source: { type: String, required: true, enum: BOOKING_SOURCES, default: "online" },
     rejectionReason: { type: String, default: null, maxlength: 200 },
-    approvedAt: { type: Date, default: null },
+    confirmedAt: { type: Date, default: null },
+    holdExpiresAt: { type: Date, default: null },
+    payment: { type: BookingPaymentSchema, default: null },
   },
   { timestamps: true },
 );
 
 /**
- * Double-booking guard: at most one pending or approved booking per unit and
- * slot, enforced by MongoDB itself so it holds under concurrent requests.
- * Rejected and cancelled bookings fall outside the partial filter and free the slot.
+ * Double-booking guard: at most one active (pending, awaiting_payment or
+ * confirmed) booking per unit and start slot, enforced by MongoDB itself so it
+ * holds under concurrent requests. Rejected, cancelled and expired bookings
+ * fall outside the partial filter and free the slot. A lapsed payment hold is
+ * swept to "expired" right before every insert (see sweepExpiredHolds).
  */
 export const SLOT_UNIQUE_INDEX = "unique_active_booking_per_slot";
 BookingSchema.index(
@@ -136,7 +175,10 @@ BookingSchema.index(
   },
 );
 BookingSchema.index({ businessDate: 1, status: 1 });
+BookingSchema.index({ status: 1, holdExpiresAt: 1 });
+BookingSchema.index({ "payment.razorpayOrderId": 1 }, { unique: true, partialFilterExpression: { "payment.razorpayOrderId": { $type: "string" } } });
 BookingSchema.index({ customerPhone: 1, startsAt: -1 });
+BookingSchema.index({ customerPhone: 1, code: 1 });
 BookingSchema.index({ status: 1, createdAt: -1 });
 export const BookingModel = defineModel("Booking", BookingSchema);
 
@@ -164,46 +206,30 @@ BlockedSlotSchema.index({ unitId: 1, businessDate: 1, startHour: 1 }, { unique: 
 BlockedSlotSchema.index({ businessDate: 1 });
 export const BlockedSlotModel = defineModel("BlockedSlot", BlockedSlotSchema);
 
-// ---------- Food ----------
-
-export interface FoodItem {
-  name: string;
-  category: string;
-  description: string;
-  imageUrl: string;
-  /** Stored for later; never sent to customers for now. */
-  price: number | null;
-  isAvailable: boolean;
-  sortOrder: number;
-}
-export type FoodItemRecord = FoodItem & { _id: Types.ObjectId } & Timestamps;
-
-const FoodItemSchema = new Schema<FoodItem>(
-  {
-    name: { type: String, required: true, trim: true, maxlength: 60 },
-    category: { type: String, required: true, trim: true, maxlength: 30 },
-    description: { type: String, trim: true, default: "", maxlength: 240 },
-    imageUrl: { type: String, trim: true, default: "" },
-    price: { type: Number, default: null, min: 0 },
-    isAvailable: { type: Boolean, required: true, default: true },
-    sortOrder: { type: Number, required: true, default: 0 },
-  },
-  { timestamps: true },
-);
-FoodItemSchema.index({ isAvailable: 1, category: 1, sortOrder: 1 });
-export const FoodItemModel = defineModel("FoodItem", FoodItemSchema, "fooditems");
-
 // ---------- Settings (singleton) ----------
+
+export const DEFAULT_CONTACT = {
+  address: "Kannur District, Kerala",
+  phone: "",
+  whatsapp: "",
+  instagram: "",
+  mapLink: "",
+  mapEmbedUrl: "",
+  whatsappCommunityUrl: "",
+} as const;
 
 export const DEFAULT_SETTINGS = {
   key: "global",
-  arenaName: "District VIII",
-  openHour: 12,
-  closeHour: 4,
+  arenaName: "Scottish Club",
+  // 11:00 AM to 1:00 AM: the session runs past midnight.
+  openHour: 11,
+  closeHour: 1,
   slotDurationHours: 1,
   bookingWindowDays: 3,
-  ps5PricePerHour: null,
-  poolPricePerHour: null,
+  hourlyRates: { snooker: null, pool: null, ps5: null },
+  onlinePaymentEnabled: false,
+  contact: DEFAULT_CONTACT,
+  membershipSubtitle: "Exclusive member perks",
 } as const;
 
 export interface Settings {
@@ -213,24 +239,135 @@ export interface Settings {
   closeHour: number;
   slotDurationHours: number;
   bookingWindowDays: number;
-  ps5PricePerHour: number | null;
-  poolPricePerHour: number | null;
+  hourlyRates: Record<UnitType, number | null>;
+  onlinePaymentEnabled: boolean;
+  membershipSubtitle: string;
+  contact: {
+    address: string;
+    phone: string;
+    whatsapp: string;
+    instagram: string;
+    mapLink: string;
+    mapEmbedUrl: string;
+    whatsappCommunityUrl: string;
+  };
 }
+
+const rate = { type: Number, min: 0, max: 100_000, default: null };
+const contactText = (max: number) => ({ type: String, trim: true, default: "", maxlength: max });
 
 const SettingsSchema = new Schema<Settings>(
   {
     key: { type: String, required: true, unique: true, default: DEFAULT_SETTINGS.key },
     arenaName: { type: String, required: true, trim: true, default: DEFAULT_SETTINGS.arenaName },
+    membershipSubtitle: { type: String, trim: true, maxlength: 60, default: DEFAULT_SETTINGS.membershipSubtitle },
     openHour: { type: Number, required: true, min: 0, max: 23, default: DEFAULT_SETTINGS.openHour },
     closeHour: { type: Number, required: true, min: 0, max: 23, default: DEFAULT_SETTINGS.closeHour },
     slotDurationHours: { type: Number, required: true, min: 1, max: 4, default: DEFAULT_SETTINGS.slotDurationHours },
     bookingWindowDays: { type: Number, required: true, min: 1, max: 14, default: DEFAULT_SETTINGS.bookingWindowDays },
-    ps5PricePerHour: { type: Number, min: 0, max: 100_000, default: null },
-    poolPricePerHour: { type: Number, min: 0, max: 100_000, default: null },
+    hourlyRates: {
+      snooker: rate,
+      pool: rate,
+      ps5: rate,
+    },
+    onlinePaymentEnabled: { type: Boolean, required: true, default: false },
+    contact: {
+      address: contactText(200),
+      phone: contactText(10),
+      whatsapp: contactText(10),
+      instagram: contactText(30),
+      mapLink: contactText(500),
+      mapEmbedUrl: contactText(1000),
+      whatsappCommunityUrl: contactText(300),
+    },
   },
   { timestamps: true },
 );
 export const SettingsModel = defineModel("Settings", SettingsSchema, "settings");
+
+// ---------- Display-only content: membership and offers ----------
+
+export interface MembershipPlan {
+  name: string;
+  tier: MembershipTier;
+  tierColor: string;
+  price: number;
+  duration: string;
+  benefits: string[];
+  isVisible: boolean;
+  sortOrder: number;
+}
+export type MembershipPlanRecord = MembershipPlan & { _id: Types.ObjectId } & Timestamps;
+
+const MembershipPlanSchema = new Schema<MembershipPlan>(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 40 },
+    tier: { type: String, required: true, enum: MEMBERSHIP_TIERS, default: "silver" },
+    tierColor: { type: String, trim: true, default: "", match: /^(#[0-9a-fA-F]{6})?$/ },
+    price: { type: Number, required: true, min: 0, max: 1_000_000 },
+    duration: { type: String, required: true, trim: true, maxlength: 30 },
+    benefits: { type: [{ type: String, trim: true, maxlength: 80 }], default: [] },
+    isVisible: { type: Boolean, required: true, default: true },
+    sortOrder: { type: Number, required: true, default: 0 },
+  },
+  { timestamps: true },
+);
+MembershipPlanSchema.index({ isVisible: 1, sortOrder: 1 });
+export const MembershipPlanModel = defineModel("MembershipPlan", MembershipPlanSchema, "membership_plans");
+
+export interface Offer {
+  tag: string;
+  title: string;
+  value: string;
+  valueLabel: string;
+  games: UnitType[];
+  timeText: string;
+  /** Last IST date the offer runs (YYYY-MM-DD), or null for no end date. */
+  validTill: string | null;
+  imageUrl: string;
+  isVisible: boolean;
+  sortOrder: number;
+}
+export type OfferRecord = Offer & { _id: Types.ObjectId } & Timestamps;
+
+const OfferSchema = new Schema<Offer>(
+  {
+    tag: { type: String, trim: true, default: "", maxlength: 24 },
+    title: { type: String, required: true, trim: true, maxlength: 60 },
+    value: { type: String, required: true, trim: true, maxlength: 16 },
+    valueLabel: { type: String, trim: true, default: "", maxlength: 16 },
+    games: { type: [{ type: String, enum: UNIT_TYPES }], default: [] },
+    timeText: { type: String, trim: true, default: "", maxlength: 40 },
+    validTill: { type: String, default: null, match: /^\d{4}-\d{2}-\d{2}$/ },
+    imageUrl: { type: String, trim: true, default: "", maxlength: 500 },
+    isVisible: { type: Boolean, required: true, default: true },
+    sortOrder: { type: Number, required: true, default: 0 },
+  },
+  { timestamps: true },
+);
+OfferSchema.index({ isVisible: 1, sortOrder: 1 });
+export const OfferModel = defineModel("Offer", OfferSchema);
+
+// ---------- Razorpay webhook events (idempotency) ----------
+
+/** One row per processed webhook delivery, so a retried event is acknowledged without being applied twice. */
+export interface PaymentWebhookEvent {
+  eventId: string;
+  event: string;
+  orderId: string | null;
+}
+
+const PaymentWebhookEventSchema = new Schema<PaymentWebhookEvent>(
+  {
+    eventId: { type: String, required: true, unique: true },
+    event: { type: String, required: true },
+    orderId: { type: String, default: null },
+  },
+  { timestamps: true },
+);
+// Razorpay retries for about a day; keep a week of ids, then let MongoDB drop them.
+PaymentWebhookEventSchema.index({ createdAt: 1 }, { expireAfterSeconds: 7 * 24 * 3600 });
+export const PaymentWebhookEventModel = defineModel("PaymentWebhookEvent", PaymentWebhookEventSchema, "payment_webhook_events");
 
 // ---------- Admin ----------
 
@@ -338,8 +475,10 @@ export const ALL_MODELS: Model<never>[] = [
   UnitModel,
   BookingModel,
   BlockedSlotModel,
-  FoodItemModel,
   SettingsModel,
+  MembershipPlanModel,
+  OfferModel,
+  PaymentWebhookEventModel,
   AdminModel,
   LiveStateModel,
   AdminBookingNotificationModel,

@@ -19,7 +19,7 @@ import {
   UNIT_TYPES,
   type UnitType,
   type UsageByTypePoint,
-} from "@district-viii/shared";
+} from "@scottish/shared";
 import type { PipelineStage, Types } from "mongoose";
 import { now } from "../clock";
 import { BookingModel } from "../models";
@@ -27,9 +27,10 @@ import { getSettings } from "./settings";
 import { effectiveStatus, findActiveUnits } from "./units";
 
 interface StatsFacet {
-  today: { _id: BookingStatus; count: number; estimatedBookingValue: number; unpricedApproved: number }[];
+  today: { _id: BookingStatus; count: number; estimatedBookingValue: number; unpricedConfirmed: number }[];
   pending: { count: number }[];
   inUse: { _id: Types.ObjectId }[];
+  paidOnline: { total: number }[];
 }
 
 async function range(days: number): Promise<{ today: string; from: string }> {
@@ -52,7 +53,7 @@ function arenaMidnight(date: IsoDate): Date {
   return new Date(`${date}T00:00:00+05:30`);
 }
 
-/** Approved saved estimates by calendar date in the arena timezone; no disposable summary collection is needed. */
+/** Confirmed booking values by calendar date in the arena timezone; no disposable summary collection is needed. */
 export async function estimatedSalesLastSevenDays(): Promise<DailyEstimatedSalesDto[]> {
   const today = arenaCalendarDate(now());
   const from = addDays(today, -6);
@@ -65,7 +66,7 @@ export async function estimatedSalesLastSevenDays(): Promise<DailyEstimatedSales
   }>([
     {
       $match: {
-        status: "approved",
+        status: "confirmed",
         startsAt: { $gte: arenaMidnight(from), $lt: arenaMidnight(throughTomorrow) },
       },
     },
@@ -73,9 +74,9 @@ export async function estimatedSalesLastSevenDays(): Promise<DailyEstimatedSales
       $group: {
         _id: { $dateToString: { format: "%Y-%m-%d", date: "$startsAt", timezone: ARENA_TIME_ZONE } },
         bookingCount: { $sum: 1 },
-        estimatedBookingValue: { $sum: { $ifNull: ["$estimatedAmount", 0] } },
+        estimatedBookingValue: { $sum: { $ifNull: ["$amount", 0] } },
         missingEstimateCount: {
-          $sum: { $cond: [{ $eq: [{ $ifNull: ["$estimatedAmount", null] }, null] }, 1, 0] },
+          $sum: { $cond: [{ $eq: [{ $ifNull: ["$amount", null] }, null] }, 1, 0] },
         },
       },
     },
@@ -111,6 +112,10 @@ export async function dashboardStats(): Promise<DashboardStatsDto> {
   const [facet] = await BookingModel.aggregate<StatsFacet>([
     {
       $facet: {
+        paidOnline: [
+          { $match: { businessDate: today, status: "confirmed", "payment.status": "paid" } },
+          { $group: { _id: null, total: { $sum: "$payment.amountPaise" } } },
+        ],
         today: [
           { $match: { businessDate: today } },
           {
@@ -119,13 +124,13 @@ export async function dashboardStats(): Promise<DashboardStatsDto> {
               count: { $sum: 1 },
               estimatedBookingValue: {
                 $sum: {
-                  $cond: [{ $eq: ["$status", "approved"] }, { $ifNull: ["$estimatedAmount", 0] }, 0],
+                  $cond: [{ $eq: ["$status", "confirmed"] }, { $ifNull: ["$amount", 0] }, 0],
                 },
               },
-              unpricedApproved: {
+              unpricedConfirmed: {
                 $sum: {
                   $cond: [
-                    { $and: [{ $eq: ["$status", "approved"] }, { $eq: [{ $ifNull: ["$estimatedAmount", null] }, null] }] },
+                    { $and: [{ $eq: ["$status", "confirmed"] }, { $eq: [{ $ifNull: ["$amount", null] }, null] }] },
                     1,
                     0,
                   ],
@@ -146,13 +151,13 @@ export async function dashboardStats(): Promise<DashboardStatsDto> {
           },
           { $count: "count" },
         ],
-        // Approved bookings running right now (start <= now < end), whatever their length.
+        // Confirmed bookings running right now (start <= now < end), whatever their length.
         inUse: slot
           ? [
               {
                 $match: {
                   businessDate: slot.businessDate,
-                  status: "approved",
+                  status: "confirmed",
                   startsAt: { $lte: at },
                   $expr: { $gt: [bookingEnd, at] },
                 },
@@ -170,16 +175,17 @@ export async function dashboardStats(): Promise<DashboardStatsDto> {
   for (const unit of units) if (effectiveStatus(unit, at) === "busy") inUse.add(String(unit._id));
 
   return {
-    todayBookings: todayCount("pending") + todayCount("approved"),
+    todayBookings: todayCount("pending") + todayCount("confirmed"),
     pendingCount: facet?.pending[0]?.count ?? 0,
-    approvedToday: todayCount("approved"),
-    unpricedApprovedToday: facet?.today.find((row) => row._id === "approved")?.unpricedApproved ?? 0,
+    confirmedToday: todayCount("confirmed"),
+    unpricedConfirmedToday: facet?.today.find((row) => row._id === "confirmed")?.unpricedConfirmed ?? 0,
+    paidOnlineToday: (facet?.paidOnline[0]?.total ?? 0) / 100,
     unitsInUse: units.filter((unit) => inUse.has(String(unit._id))).length,
     totalUnits: units.length,
     estimatedBookingValueToday: (() => {
-      const approved = facet?.today.find((row) => row._id === "approved");
-      if (approved?.unpricedApproved) return null;
-      return approved?.estimatedBookingValue ?? 0;
+      const confirmed = facet?.today.find((row) => row._id === "confirmed");
+      if (confirmed?.unpricedConfirmed) return null;
+      return confirmed?.estimatedBookingValue ?? 0;
     })(),
   };
 }
@@ -192,20 +198,20 @@ export async function bookingsPerDay(days: number): Promise<BookingsPerDayPoint[
       $group: {
         _id: "$businessDate",
         total: { $sum: 1 },
-        approved: { $sum: { $cond: [{ $eq: ["$status", "approved"] }, 1, 0] } },
+        confirmed: { $sum: { $cond: [{ $eq: ["$status", "confirmed"] }, 1, 0] } },
         pending: { $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] } },
       },
     },
-    { $project: { _id: 0, date: "$_id", total: 1, approved: 1, pending: 1 } },
+    { $project: { _id: 0, date: "$_id", total: 1, confirmed: 1, pending: 1 } },
   ]).exec();
   const byDate = new Map(rows.map((row) => [row.date, row]));
   return Array.from({ length: days }, (_, index) => {
     const date = addDays(from, index);
-    return byDate.get(date) ?? { date, total: 0, approved: 0, pending: 0 };
+    return byDate.get(date) ?? { date, total: 0, confirmed: 0, pending: 0 };
   });
 }
 
-/** Requested (pending or approved) bookings per start hour, in session order. 8:30 counts toward 8 PM. */
+/** Requested (pending, held or confirmed) bookings per start hour, in session order. 8:30 counts toward 8 PM. */
 export async function peakHours(days: number): Promise<PeakHourPoint[]> {
   const { today, from } = await range(days);
   const rows = await countBy<number>([
@@ -219,11 +225,11 @@ export async function peakHours(days: number): Promise<PeakHourPoint[]> {
   return order.map((hour) => ({ hour, count: counts.get(hour) ?? 0 }));
 }
 
-/** Booked hours per unit type, from approved bookings. */
+/** Booked hours per unit type, from confirmed bookings. */
 export async function usageByType(days: number): Promise<UsageByTypePoint[]> {
   const { today, from } = await range(days);
   const rows = await countBy<UnitType>([
-    { $match: { businessDate: { $gte: from, $lte: today }, status: "approved" } },
+    { $match: { businessDate: { $gte: from, $lte: today }, status: "confirmed" } },
     { $group: { _id: "$unitType", count: { $sum: "$durationHours" } } },
   ]);
   return UNIT_TYPES.map((type) => ({ type, count: rows.find((row) => row._id === type)?.count ?? 0 }));

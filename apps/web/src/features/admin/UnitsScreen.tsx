@@ -1,11 +1,11 @@
 "use client";
 
-import { formatIstClock, type UnitDto, type UnitStatus, type UnitType } from "@district-viii/shared";
+import { formatIstClock, type UnitDto, type UnitStatus, type UnitType } from "@scottish/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
-import { Gamepad2, Monitor, Pencil, Plus, Timer, Trash2 } from "lucide-react";
+import { Monitor, Pencil, Plus, Timer, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { EightBallIcon } from "@/components/icons/EightBallIcon";
+import { GameIcon } from "@/components/icons/GameIcon";
 import { Modal } from "@/components/admin/Overlay";
 import { useToast } from "@/components/admin/Toaster";
 import { AdminButton, AdminCard, EmptyState, Field, PageHeader, Segmented, SelectField, Skeleton, Switch } from "@/components/admin/ui";
@@ -63,7 +63,8 @@ export function UnitsScreen() {
   const mutations = useUnitMutations();
 
   const groups: { type: UnitType; title: string }[] = [
-    { type: "pool", title: "8 Ball Pool tables" },
+    { type: "snooker", title: "Snooker tables" },
+    { type: "pool", title: "Pool tables" },
     { type: "ps5", title: "PS5 stations" },
   ];
 
@@ -95,7 +96,7 @@ export function UnitsScreen() {
           if (list.length === 0) return null;
           return (
             <section key={group.type} className="mb-8" aria-labelledby={`units-${group.type}`}>
-              <h2 id={`units-${group.type}`} className="mb-3 text-xs font-bold tracking-[0.2em] text-wine-ink/50 uppercase">
+              <h2 id={`units-${group.type}`} className="mb-3 text-xs font-bold tracking-[0.2em] text-ink/50 uppercase">
                 {group.title}
               </h2>
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -152,7 +153,6 @@ function UnitCard({
   const [pickingBusy, setPickingBusy] = useState(false);
   const busyActive = unit.status === "busy" && unit.busyUntil && now && Date.parse(unit.busyUntil) > now.getTime();
   const shownStatus: UnitStatus = unit.status === "busy" && !busyActive && now ? "free" : unit.status;
-  const Icon = unit.type === "pool" ? EightBallIcon : Gamepad2;
   const saving = mutations.status.isPending && mutations.status.variables?.unit.id === unit.id;
 
   return (
@@ -162,18 +162,18 @@ function UnitCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: index * 0.05, duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
       className={`rounded-card-sm border bg-white p-5 shadow-admin transition-[translate,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-admin-lift ${
-        unit.isActive ? "border-burgundy/10" : "border-dashed border-wine-ink/20 opacity-75"
+        unit.isActive ? "border-felt/10" : "border-dashed border-ink/20 opacity-75"
       }`}
     >
       <div className="flex items-start gap-3">
-        <span className={`grid size-11 shrink-0 place-items-center rounded-full text-white ${shownStatus === "maintenance" ? "bg-wine-ink/40" : "bg-sidebar"}`}>
-          <Icon aria-hidden strokeWidth={1.75} className="size-5" />
+        <span className={`grid size-11 shrink-0 place-items-center rounded-full text-white ${shownStatus === "maintenance" ? "bg-ink/40" : "bg-sidebar"}`}>
+          <GameIcon type={unit.type} aria-hidden className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="-skew-x-8 font-display text-2xl leading-none text-wine-ink">{unit.name}</h3>
-          <p className="mt-1 text-xs font-semibold text-wine-ink/55">
+          <h3 className="font-display text-2xl leading-none text-ink">{unit.name}</h3>
+          <p className="mt-1 text-xs font-semibold text-ink/55">
             {busyActive && unit.busyUntil && now ? (
-              <span className="inline-flex items-center gap-1 text-burgundy">
+              <span className="inline-flex items-center gap-1 text-felt">
                 <Timer aria-hidden className="size-3.5" />
                 {formatCountdown(unit.busyUntil, now)} left · until {formatIstClock(unit.busyUntil)}
               </span>
@@ -223,7 +223,7 @@ function UnitCard({
             exit={{ opacity: 0, y: -4 }}
             className="mt-3"
           >
-            <p className="mb-1.5 text-xs font-bold text-wine-ink/55">{busyActive ? "Reset busy time to" : "Busy for"}</p>
+            <p className="mb-1.5 text-xs font-bold text-ink/55">{busyActive ? "Reset busy time to" : "Busy for"}</p>
             <div className="flex flex-wrap gap-1.5">
               {BUSY_DURATIONS.map((option) => (
                 <AdminButton
@@ -244,8 +244,8 @@ function UnitCard({
         )}
       </AnimatePresence>
 
-      <div className="mt-4 flex items-center justify-between border-t border-burgundy/8 pt-3">
-        <span className="text-xs font-semibold text-wine-ink/60">{unit.isActive ? "Visible to customers" : "Hidden from customers"}</span>
+      <div className="mt-4 flex items-center justify-between border-t border-felt/8 pt-3">
+        <span className="text-xs font-semibold text-ink/60">{unit.isActive ? "Visible to customers" : "Hidden from customers"}</span>
         <Switch
           checked={unit.isActive}
           label={`${unit.name} active`}
@@ -268,7 +268,7 @@ function UnitForm({ unit, onDone }: { unit?: UnitDto; onDone: () => void }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [name, setName] = useState(unit?.name ?? "");
-  const [type, setType] = useState<UnitType>(unit?.type ?? "pool");
+  const [type, setType] = useState<UnitType>(unit?.type ?? "snooker");
   const [isActive, setIsActive] = useState(unit?.isActive ?? true);
   const [submitted, setSubmitted] = useState(false);
   const nameError = submitted && name.trim().length === 0 ? "Give the unit a name" : null;
@@ -296,16 +296,17 @@ function UnitForm({ unit, onDone }: { unit?: UnitDto; onDone: () => void }) {
       <Field label="Name" value={name} maxLength={40} placeholder="e.g. Table 4" onChange={(event) => setName(event.target.value)} error={nameError} data-autofocus />
       {!unit && (
         <SelectField label="Type" value={type} onChange={(event) => setType(event.target.value as UnitType)}>
-          <option value="pool">8 Ball Pool table</option>
+          <option value="snooker">Snooker table</option>
+          <option value="pool">Pool table</option>
           <option value="ps5">PS5 station</option>
         </SelectField>
       )}
-      <div className="flex items-center justify-between rounded-2xl border border-burgundy/10 px-4 py-3">
+      <div className="flex items-center justify-between rounded-2xl border border-felt/10 px-4 py-3">
         <span className="text-sm font-semibold">Visible to customers</span>
         <Switch checked={isActive} onChange={setIsActive} label="Visible to customers" />
       </div>
       {mutation.isError && (
-        <p role="alert" className="rounded-2xl bg-burgundy/8 px-4 py-2.5 text-sm font-semibold text-burgundy">
+        <p role="alert" className="rounded-2xl bg-felt/8 px-4 py-2.5 text-sm font-semibold text-felt">
           {errorMessage(mutation.error)}
         </p>
       )}

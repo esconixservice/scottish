@@ -9,7 +9,7 @@ import {
   type UnitType,
   type UpdateUnitInput,
   type UpdateUnitStatusInput,
-} from "@district-viii/shared";
+} from "@scottish/shared";
 import { now } from "../clock";
 import { badRequest, conflict, isDuplicateKeyError, notFound } from "../http";
 import { bumpLive } from "../live";
