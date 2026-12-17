@@ -64,7 +64,7 @@ export const UnitModel = defineModel("Unit", UnitSchema);
 // ---------- Booking ----------
 
 export interface Booking {
-  /** Short customer-facing code, "SC-4821". Not unique on its own: lookups need phone and code together. */
+  /** Short customer-facing code, "SC-4821". Not unique on its own: it goes with the booking id. */
   code: string;
   unitId: Types.ObjectId;
   unitType: UnitType;

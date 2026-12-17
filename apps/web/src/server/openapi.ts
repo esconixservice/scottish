@@ -153,14 +153,6 @@ export const openApiDocument = {
         responses: { ...ok(ref("Booking"), "201"), ...errors(400, 401, 409) },
       },
     },
-    "/api/bookings/lookup": {
-      get: {
-        tags: ["bookings"],
-        summary: "Find a booking: only bookings matching BOTH the phone and the booking code (SC-4821). 10/min per IP",
-        parameters: [query("phone", { type: "string" }), query("code", { type: "string", pattern: "^(SC-?)?\\d{4}$" })],
-        responses: { ...ok(arrayOf("Booking")), ...errors(400, 429) },
-      },
-    },
     "/api/bookings/{id}": {
       get: {
         tags: ["bookings"],

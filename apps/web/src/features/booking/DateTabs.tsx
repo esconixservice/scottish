@@ -2,6 +2,7 @@
 
 import { formatBusinessDate, formatShortDate, type IsoDate } from "@scottish/shared";
 import { motion } from "framer-motion";
+import { useEffect, useRef } from "react";
 
 interface DateTabsProps {
   dates: IsoDate[];
@@ -12,8 +13,14 @@ interface DateTabsProps {
 
 /** Day chips: Today, Tomorrow, then weekday names. */
 export function DateTabs({ dates, today, selected, onSelect }: DateTabsProps) {
+  // With a long booking window the row scrolls: keep the chosen day in view (after a refresh, say).
+  const activeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [selected]);
+
   return (
-    <div role="radiogroup" aria-label="Choose a day" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
+    <div role="radiogroup" aria-label="Choose a day" className="no-scrollbar -mx-4 flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain px-4 lg:mx-0 lg:px-0">
       {dates.map((date) => {
         const active = date === selected;
         const label = formatBusinessDate(date, today);
@@ -23,6 +30,7 @@ export function DateTabs({ dates, today, selected, onSelect }: DateTabsProps) {
         return (
           <button
             key={date}
+            ref={active ? activeRef : undefined}
             type="button"
             role="radio"
             aria-checked={active}

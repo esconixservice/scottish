@@ -76,10 +76,6 @@ export const releasePayment = (input: ReleasePaymentInput) =>
 export const getBooking = (id: string, code: string) =>
   request<BookingDto>(`/bookings/${encodeURIComponent(id)}`, { headers: { "x-booking-code": code } });
 
-/** "Find a booking": bookings matching both the phone and the code. */
-export const lookupBookings = (phone: string, code: string) =>
-  request<BookingDto[]>(`/bookings/lookup?${new URLSearchParams({ phone, code })}`);
-
 export const getPublicSettings = () => request<PublicSettingsDto>("/settings/public");
 export const getMembershipPlans = () => request<PublicMembershipPlanDto[]>("/membership");
 export const getOffers = () => request<PublicOfferDto[]>("/offers");

@@ -83,7 +83,8 @@ export function DashboardScreen() {
         </div>
       </header>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+      {/* Phones: two compact tiles a row (an odd last one spans both); larger screens: icon beside the number. */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3 2xl:grid-cols-4 max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
         {statCards.map((card, index) => (
           <motion.div
             key={card.label}
@@ -93,14 +94,14 @@ export function DashboardScreen() {
           >
             <Link
               href={card.href}
-              className="group flex items-center gap-4 rounded-card-sm border border-felt/10 bg-white p-5 shadow-admin transition-[translate,box-shadow] duration-200 outline-none hover:-translate-y-1 hover:shadow-admin-lift focus-visible:ring-2 focus-visible:ring-felt"
+              className="group flex h-full flex-col items-start gap-3 rounded-card-sm border border-felt/10 bg-white p-4 shadow-admin md:flex-row md:items-center md:gap-4 md:p-5 transition-[translate,box-shadow] duration-200 outline-none hover:-translate-y-1 hover:shadow-admin-lift focus-visible:ring-2 focus-visible:ring-felt"
             >
-              <span className="bg-sidebar grid size-12 shrink-0 place-items-center rounded-full text-white shadow-admin-lift">
+              <span className="bg-sidebar grid size-10 shrink-0 place-items-center rounded-full text-white shadow-admin-lift md:size-12">
                 <card.icon aria-hidden strokeWidth={2} className="size-5" />
               </span>
-              <span className="min-w-0">
+              <span className="min-w-0 max-w-full">
                 <span className="block text-xs font-bold text-ink/55">{card.label}</span>
-                <span className="mt-0.5 flex items-baseline gap-1.5 font-display text-4xl leading-none text-ink">
+                <span className="mt-0.5 flex items-baseline gap-1.5 font-display text-[clamp(1.5rem,7vw,2.25rem)] leading-none whitespace-nowrap text-ink md:text-4xl">
                   {card.value === undefined ? (
                     <Skeleton className="h-9 w-12" />
                   ) : card.value === null ? (
@@ -212,7 +213,7 @@ function PendingRequests({ today }: { today: IsoDate | null }) {
           </h2>
           <p className="text-xs text-ink/50">Pay-at-club requests, soonest first. Call the customer, then accept.</p>
         </div>
-        <Link href="/admin/bookings?status=pending" className="text-sm font-bold text-felt underline-offset-4 hover:underline">
+        <Link href="/admin/bookings?status=pending" className="shrink-0 text-sm font-bold whitespace-nowrap text-felt underline-offset-4 hover:underline">
           View all
         </Link>
       </div>
@@ -242,14 +243,20 @@ function PendingRequests({ today }: { today: IsoDate | null }) {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="font-bold text-ink">
-                  {booking.customerName} <span className="font-semibold text-ink/50">· {formatPhone(booking.customerPhone)}</span>
+                  {booking.customerName}{" "}
+                  {/* Phones: the number on its own line, so neither wraps mid-way. */}
+                  <span className="block font-semibold text-ink/50 sm:inline">
+                    <span className="hidden sm:inline">· </span>
+                    {formatPhone(booking.customerPhone)}
+                  </span>
                 </p>
                 <p className="text-sm text-ink/60">
                   {booking.unitName} · {today ? formatBusinessDate(booking.businessDate, today) : booking.businessDate} ·{" "}
                   {formatSlotRange(booking.startHour, booking.durationHours)}
                 </p>
               </div>
-              <div className="flex gap-2">
+              {/* Phones: the buttons drop to their own row under the details. */}
+              <div className="flex w-full gap-2 pl-[1.375rem] sm:w-auto sm:pl-0">
                 <AdminButton size="sm" onClick={() => setAccepting(booking)} disabled={confirm.isPending && confirm.variables?.id === booking.id}>
                   Accept
                 </AdminButton>

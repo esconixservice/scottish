@@ -3,11 +3,9 @@
 import { formatInr, type MembershipPlanDto, type MembershipTier, type UpsertMembershipPlanInput } from "@scottish/shared";
 import { Crown, Plus, X } from "lucide-react";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { AdminButton, AdminCard, Field, Segmented } from "@/components/admin/ui";
-import { useSaveSettings } from "@/features/admin/SettingsScreen";
+import { AdminButton, Field, Segmented } from "@/components/admin/ui";
 import { TierTick } from "@/features/home/tiers";
-import { adminApi, adminKeys } from "@/lib/admin-api";
+import { adminApi } from "@/lib/admin-api";
 import { ContentManager, type ContentFormComponent, FormActions } from "./ContentManager";
 
 export function MembershipAdminScreen() {
@@ -22,7 +20,6 @@ export function MembershipAdminScreen() {
       emptyDescription="Add plans like Silver or Gold. Until there is one, the card says plans are coming soon."
       itemLabel={(plan) => plan.name}
       Form={MembershipForm}
-      intro={<SubtitleCard />}
       renderItem={(plan) => (
         <div className="p-4">
           <div className="flex items-start justify-between gap-3">
@@ -145,42 +142,3 @@ const MembershipForm: ContentFormComponent<MembershipPlanDto, UpsertMembershipPl
     </form>
   );
 };
-
-/** The line under "MEMBERSHIP" on the home page card. Stored in settings, not on a plan. */
-function SubtitleCard() {
-  const settings = useQuery({ queryKey: adminKeys.settings, queryFn: adminApi.settings });
-  const current = settings.data?.membershipSubtitle;
-  return (
-    <AdminCard className="mb-4">
-      {current === undefined ? (
-        <p className="text-sm text-ink/55">Loading card subtitle…</p>
-      ) : (
-        <SubtitleForm key={current} current={current} />
-      )}
-    </AdminCard>
-  );
-}
-
-function SubtitleForm({ current }: { current: string }) {
-  const [value, setValue] = useState(current);
-  const save = useSaveSettings("Card subtitle saved");
-  const trimmed = value.trim();
-  const error = trimmed.length < 2 ? "At least 2 characters" : null;
-  return (
-    <form
-      noValidate
-      className="flex flex-col gap-3 sm:flex-row sm:items-end"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!error) save.mutate({ membershipSubtitle: trimmed });
-      }}
-    >
-      <div className="flex-1">
-        <Field label="Card subtitle on the home page" value={value} maxLength={60} onChange={(event) => setValue(event.target.value)} error={value !== current ? error : null} hint="Shown under MEMBERSHIP, e.g. Exclusive member perks" />
-      </div>
-      <AdminButton type="submit" disabled={save.isPending || trimmed === current || error !== null} className="sm:mb-6">
-        Save
-      </AdminButton>
-    </form>
-  );
-}

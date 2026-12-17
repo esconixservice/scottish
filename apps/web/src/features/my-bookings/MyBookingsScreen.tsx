@@ -1,27 +1,25 @@
 "use client";
 
-import { BOOKING_CODE_PATTERN, type BookingDto, businessDateOf, normalizeBookingCode, normalizePhone, validatePhone } from "@scottish/shared";
-import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CalendarPlus, Loader2, Search } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type BookingDto, businessDateOf } from "@scottish/shared";
+import { AlertTriangle, CalendarPlus } from "lucide-react";
+import { useEffect } from "react";
 import { Reveal } from "@/components/motion/Reveal";
-import { PillButton, PillLink } from "@/components/PillButton";
+import { PillLink } from "@/components/PillButton";
 import { Shimmer, StateMessage } from "@/components/StateMessage";
-import { TextField } from "@/components/TextField";
 import { useHydrated } from "@/hooks/use-hydrated";
-import { useBookingLookup, usePublicSettings, useSavedBookings } from "@/hooks/use-live-data";
+import { usePublicSettings, useSavedBookings } from "@/hooks/use-live-data";
 import { useNow } from "@/hooks/use-now";
 import { ApiError } from "@/lib/api";
 import { errorMessage } from "@/lib/api-error";
-import { queryKeys } from "@/lib/query-keys";
-import { forgetBookings, saveBooking, useSavedBookingList } from "@/lib/saved-bookings";
+import { forgetBookings, useSavedBookingList } from "@/lib/saved-bookings";
 import { BackLink } from "@/components/site/BackLink";
 import { BookingCard } from "./BookingCard";
 
 /**
- * /my-bookings: no login. Bookings made on this device load by themselves
- * (id + code kept in localStorage); bookings made elsewhere are found with the
- * phone number and booking code together. View only.
+ * /my-bookings: no login. Shows only the bookings made on this device: their
+ * id and code are kept in localStorage when booking, and nothing else can
+ * load a booking here (there is no search by phone), so nobody can see
+ * someone else's bookings by typing their number. View only.
  */
 export function MyBookingsScreen() {
   const hydrated = useHydrated();
@@ -73,7 +71,7 @@ export function MyBookingsScreen() {
           <StateMessage
             icon={CalendarPlus}
             title="No bookings on this device yet"
-            description="Book a table and it will appear here. Booked on another phone? Find it below with your number and booking code."
+            description="Book a table and it will appear here. Bookings show only on the phone they were made on."
             action={<PillLink href="/book">Book Now</PillLink>}
           />
         ) : (
@@ -91,10 +89,6 @@ export function MyBookingsScreen() {
             {earlier.length > 0 && <BookingList title="Earlier" bookings={earlier} today={today} now={now} />}
           </div>
         )}
-      </Reveal>
-
-      <Reveal delay={0.16}>
-        <FindBooking />
       </Reveal>
     </div>
   );
@@ -115,85 +109,5 @@ function BookingList({ title, bookings, today, now, empty }: { title: string; bo
         </ul>
       )}
     </div>
-  );
-}
-
-/** Finds bookings made on another device. Both the phone and the code must match; matches are kept on this device. */
-function FindBooking() {
-  const queryClient = useQueryClient();
-  const [phone, setPhone] = useState("");
-  const [code, setCode] = useState("");
-  const [submitted, setSubmitted] = useState(false);
-  const [query, setQuery] = useState<{ phone: string; code: string } | null>(null);
-  const lookup = useBookingLookup(query);
-
-  const phoneError = validatePhone(phone);
-  const normalizedCode = normalizeBookingCode(code);
-  const codeError = !code.trim() ? "Booking code is required" : BOOKING_CODE_PATTERN.test(normalizedCode) ? null : "Codes look like SC-4821";
-
-  const found = lookup.data;
-  useEffect(() => {
-    if (!found) return;
-    for (const booking of found) {
-      queryClient.setQueryData(queryKeys.booking(booking.id), booking);
-      saveBooking({ id: booking.id, code: booking.code });
-    }
-  }, [found, queryClient]);
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    setSubmitted(true);
-    const normalizedPhone = normalizePhone(phone);
-    if (phoneError || codeError || !normalizedPhone) return;
-    setQuery({ phone: normalizedPhone, code: normalizedCode });
-  };
-
-  return (
-    <section aria-labelledby="find-booking" className="mt-10 rounded-card border border-text/10 bg-surface p-5 md:p-6">
-      <h2 id="find-booking" className="font-display text-xl font-semibold text-text">
-        Find a booking
-      </h2>
-      <p className="mt-1 text-sm text-muted">Booked on another phone? Enter the number you booked with and the code from your confirmation.</p>
-      <form noValidate onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-[1fr_0.8fr_auto] sm:items-start">
-        <TextField
-          label="Phone number"
-          prefix="+91"
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel-national"
-          placeholder="98765 43210"
-          value={phone}
-          onChange={(event) => setPhone(event.target.value)}
-          error={submitted ? phoneError : null}
-        />
-        <TextField
-          label="Booking code"
-          autoCapitalize="characters"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="SC-4821"
-          maxLength={12}
-          value={code}
-          onChange={(event) => setCode(event.target.value)}
-          error={submitted ? codeError : null}
-        />
-        <PillButton type="submit" disabled={lookup.isFetching} className="sm:mt-[1.375rem]">
-          {lookup.isFetching ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Search aria-hidden className="size-4" />}
-          Find
-        </PillButton>
-      </form>
-
-      <div aria-live="polite" className="mt-3 text-sm">
-        {lookup.isError ? (
-          <p className="font-semibold text-danger">{errorMessage(lookup.error)}</p>
-        ) : found && found.length === 0 ? (
-          <p className="text-text/80">No booking matches that phone number and code. Check both and try again.</p>
-        ) : found ? (
-          <p className="font-semibold text-felt-bright">
-            Found {found.length === 1 ? "your booking" : `${found.length} bookings`}. {found.length === 1 ? "It's" : "They're"} now listed above.
-          </p>
-        ) : null}
-      </div>
-    </section>
   );
 }

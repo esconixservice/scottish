@@ -16,10 +16,13 @@ import { TierTick } from "./tiers";
  */
 export function MembershipCard({ className = "" }: { className?: string }) {
   const plans = useMembershipPlans();
-  // Admin-editable (Admin → Membership); the default shows until settings load.
-  const subtitle = usePublicSettings().data?.membershipSubtitle ?? "Exclusive member perks";
   const [open, setOpen] = useState(false);
   const list = plans.data ?? [];
+  // The card art shows the club's own tiers: silver behind, gold in front, or the first and last plans.
+  const cardNames = {
+    back: list.find((plan) => plan.tier === "silver")?.name ?? list[0]?.name ?? "Silver",
+    front: list.find((plan) => plan.tier === "gold")?.name ?? list.at(-1)?.name ?? "Gold",
+  };
 
   // The sheet sits outside the card: the card's backdrop-filter would otherwise trap its fixed positioning.
   return (
@@ -33,12 +36,10 @@ export function MembershipCard({ className = "" }: { className?: string }) {
       <span aria-hidden className="absolute -top-16 -left-16 -z-10 size-48 rounded-full bg-olive/55 blur-3xl" />
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col p-[clamp(0.85rem,2.2vh,1.4rem)]">
-        <h2 id="membership-title" className="text-[clamp(0.66rem,1.5vh,0.78rem)] font-bold tracking-[0.28em] text-text/75">
-          MEMBERSHIP
+        <h2 id="membership-title" className="flex items-center gap-2 font-display text-[clamp(1.3rem,min(3.5vh,6.2vw),1.9rem)] leading-tight font-semibold text-text">
+          Membership
+          <Crown aria-hidden strokeWidth={2.2} className="size-[0.85em] shrink-0 text-yellow" />
         </h2>
-        <p className="mt-0.5 line-clamp-2 font-display text-[clamp(1.1rem,min(3.1vh,5.4vw),1.7rem)] leading-tight font-semibold text-text">
-          {subtitle}
-        </p>
 
         <div className="mt-[clamp(0.4rem,1.2vh,0.8rem)] min-h-0 flex-1 overflow-hidden">
           {plans.isPending ? (
@@ -77,31 +78,71 @@ export function MembershipCard({ className = "" }: { className?: string }) {
         )}
       </div>
 
-      <MemberCardsVisual className="w-[38%] max-w-48 shrink-0" />
+      <MemberCardsVisual className="w-[38%] max-w-48 shrink-0" back={cardNames.back} front={cardNames.front} />
     </motion.section>
     <PlansSheet open={open} onClose={() => setOpen(false)} plans={list} />
     </>
   );
 }
 
-/** Two tilted member cards drawn with CSS: a dark card with a silver edge, and a gold card with a crown. */
-function MemberCardsVisual({ className = "" }: { className?: string }) {
+/**
+ * Two tilted member cards drawn with CSS, detailed like real ones: the club
+ * name, the tier, a chip, a member number and an expiry date. Text is sized
+ * in container units (cqw), so it scales with the card at every screen size.
+ */
+function MemberCardsVisual({ className = "", back = "Silver", front = "Gold" }: { className?: string; back?: string; front?: string }) {
   return (
     <div aria-hidden className={`relative ${className}`}>
       <div className="absolute top-1/2 left-[2%] w-[78%] -translate-y-[62%] -rotate-[14deg]">
-        <motion.div {...float(5, 5.2)} className="aspect-[1.586] rounded-[10%/16%] border-2 border-silver bg-ink p-[9%] shadow-[0_10px_24px_-8px_var(--black)]">
-          <span className="block h-[16%] w-[26%] rounded-sm bg-metal-silver" />
-          <span className="mt-[18%] block h-[8%] w-[62%] rounded-full bg-silver/40" />
-          <span className="mt-[6%] block h-[8%] w-[40%] rounded-full bg-silver/25" />
+        <motion.div {...float(5, 5.2)} className="@container relative flex aspect-[1.586] flex-col justify-between overflow-hidden rounded-[10%/16%] border-2 border-silver bg-ink p-[8%] shadow-[0_10px_24px_-8px_var(--black)]">
+          <span className="absolute inset-0 bg-[linear-gradient(115deg,transparent_40%,color-mix(in_srgb,var(--white)_9%,transparent)_50%,transparent_60%)]" />
+          <div className="relative flex items-start justify-between">
+            <span className="font-display text-[9cqw] leading-none font-bold tracking-[0.06em] text-silver">SCOTTISH</span>
+            <span className="text-[6.5cqw] leading-none font-extrabold tracking-[0.18em] text-silver/80 uppercase">{back}</span>
+          </div>
+          <Chip />
+          <div className="relative">
+            <span className="block text-[7.5cqw] leading-none font-bold tracking-[0.14em] text-silver/90 tabular-nums">0418 2290 7731</span>
+            <span className="mt-[3%] block text-[5cqw] leading-none font-semibold tracking-[0.2em] text-silver/55">MEMBER · VALID 12/27</span>
+          </div>
         </motion.div>
       </div>
       <div className="absolute top-1/2 right-[4%] w-[78%] -translate-y-[22%] rotate-[9deg]">
-        <motion.div {...float(7, 4.2, 0.6)} className="relative flex aspect-[1.586] flex-col justify-between rounded-[10%/16%] bg-metal-gold p-[9%] shadow-[0_14px_28px_-8px_var(--black)]">
-          <Crown className="size-[30%] text-ink/80" strokeWidth={2.2} />
-          <span className="block h-[8%] w-[58%] rounded-full bg-ink/35" />
+        <motion.div {...float(7, 4.2, 0.6)} className="@container relative flex aspect-[1.586] flex-col justify-between overflow-hidden rounded-[10%/16%] bg-metal-gold p-[8%] shadow-[0_14px_28px_-8px_var(--black)]">
+          <span className="absolute inset-0 bg-[linear-gradient(115deg,transparent_35%,color-mix(in_srgb,var(--white)_35%,transparent)_48%,transparent_60%)]" />
+          <div className="relative flex items-start justify-between">
+            <span className="flex items-center gap-[3%]">
+              <Crown className="size-[11cqw] text-ink/85" strokeWidth={2.4} />
+              <span className="font-display text-[9cqw] leading-none font-bold tracking-[0.06em] text-ink/85">SCOTTISH</span>
+            </span>
+            <span className="text-[6.5cqw] leading-none font-extrabold tracking-[0.18em] text-ink/70 uppercase">{front}</span>
+          </div>
+          <Chip />
+          <div className="relative flex items-end justify-between">
+            <span>
+              <span className="block text-[7.5cqw] leading-none font-bold tracking-[0.14em] text-ink/80 tabular-nums">0427 8812 0063</span>
+              <span className="mt-[3%] block text-[5cqw] leading-none font-semibold tracking-[0.2em] text-ink/60">{front.toUpperCase()} MEMBER</span>
+            </span>
+            <span className="text-right text-[4.5cqw] leading-tight font-bold tracking-[0.12em] text-ink/60">
+              VALID
+              <br />
+              12/27
+            </span>
+          </div>
         </motion.div>
       </div>
     </div>
+  );
+}
+
+/** The card's contact chip: a small metal plate with its contact lines. */
+function Chip() {
+  return (
+    <span className="relative block h-[19%] w-[17%] overflow-hidden rounded-[18%] bg-[linear-gradient(135deg,#f6e3a1,#b8913a_55%,#f1d88a)] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--black)_25%,transparent)]">
+      <span className="absolute inset-x-0 top-1/3 h-px bg-ink/30" />
+      <span className="absolute inset-x-0 top-2/3 h-px bg-ink/30" />
+      <span className="absolute inset-y-0 left-1/2 w-px bg-ink/30" />
+    </span>
   );
 }
 

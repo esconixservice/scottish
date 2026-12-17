@@ -5,9 +5,9 @@ import { ChevronUp } from "lucide-react";
 import dynamic from "next/dynamic";
 import { getImageProps } from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BrandLogo } from "@/components/BrandLogo";
 import { readThemeColors, type ThemeColors } from "@/hooks/use-theme-colors";
 import { BRAND } from "@/lib/brand";
+import { EightBallLoader } from "./EightBallLoader";
 import { isIntroDone, markIntroDone, pageLoadedOnHome } from "./intro-state";
 
 /** three.js is fetched only here, only in the browser, only when the intro actually plays. */
@@ -160,16 +160,6 @@ function IntroLayer() {
           {/* Impact flash. */}
           <div aria-hidden className={`pointer-events-none absolute inset-0 bg-text transition-opacity duration-150 ${flash ? "opacity-15" : "opacity-0"}`} />
 
-          {/* The logo while the scene loads. Once it is up, the logo is the sign on the wall in the 3D room (and in the still). */}
-          <motion.div
-            className="pointer-events-none absolute inset-x-0 top-[calc(var(--safe-top)+9vh)] flex flex-col items-center px-6 text-center"
-            initial={{ opacity: 0, y: -12 }}
-            animate={{ opacity: phase === "striking" || sceneReady || mode === "2d" ? 0 : 1, y: 0 }}
-            transition={{ duration: phase === "striking" ? 0.3 : 0.8, delay: phase === "striking" ? 0 : 0.15 }}
-          >
-            <BrandLogo priority className="w-56 md:w-80" />
-          </motion.div>
-
           {/* Hint. */}
           <motion.div
             className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--safe-bottom)+7vh)] flex flex-col items-center text-text"
@@ -198,40 +188,6 @@ function IntroLayer() {
         </motion.div>
       )}
     </AnimatePresence>
-  );
-}
-
-/**
- * Shown while the 3D scene loads: a glossy black 8-ball rolling on the spot.
- * The "8" face slides across the ball and narrows towards the edges, so it
- * reads as a sphere turning; the highlight and shadow stay put.
- */
-function EightBallLoader({ visible }: { visible: boolean }) {
-  return (
-    <div
-      role="status"
-      aria-label="Loading"
-      className={`pointer-events-none absolute inset-0 grid place-items-center transition-opacity duration-500 ${visible ? "opacity-100" : "opacity-0"}`}
-    >
-      <div className="relative">
-        <div className="relative size-24 overflow-hidden rounded-full bg-[radial-gradient(circle_at_50%_55%,color-mix(in_srgb,var(--white)_8%,var(--black))_0%,var(--black)_70%)] shadow-[0_0_0_1px_color-mix(in_srgb,var(--text)_10%,transparent),0_0_60px_-10px_color-mix(in_srgb,var(--felt-green)_70%,transparent)] md:size-28">
-          {visible && (
-            <motion.span
-              aria-hidden
-              className="absolute top-1/2 left-1/2 -mt-[1.35rem] -ml-[1.35rem] grid size-[2.7rem] place-items-center rounded-full bg-white font-sans text-2xl leading-none font-extrabold text-ink md:-mt-[1.6rem] md:-ml-[1.6rem] md:size-[3.2rem] md:text-[1.7rem]"
-              animate={{ x: ["-140%", "0%", "140%"], scaleX: [0.25, 1, 0.25], opacity: [0, 1, 0] }}
-              transition={{ duration: 1.1, ease: "linear", repeat: Infinity, times: [0, 0.5, 1] }}
-            >
-              8
-            </motion.span>
-          )}
-          {/* Lamp highlight and a darker rim, fixed while the ball turns. */}
-          <span aria-hidden className="absolute inset-0 rounded-full bg-[radial-gradient(circle_at_32%_26%,color-mix(in_srgb,var(--white)_75%,transparent)_0%,transparent_22%),radial-gradient(circle_at_50%_50%,transparent_55%,color-mix(in_srgb,var(--black)_85%,transparent)_100%)]" />
-        </div>
-        {/* Contact shadow on the cloth. */}
-        <span aria-hidden className="absolute -bottom-4 left-1/2 h-3 w-20 -translate-x-1/2 rounded-full bg-ink/70 blur-md" />
-      </div>
-    </div>
   );
 }
 

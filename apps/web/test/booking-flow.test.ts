@@ -43,7 +43,6 @@ describe("booking flow through the API routes", () => {
     confirm: typeof import("@/app/api/bookings/[id]/confirm/route");
     cancel: typeof import("@/app/api/bookings/[id]/cancel/route");
     one: typeof import("@/app/api/bookings/[id]/route");
-    lookup: typeof import("@/app/api/bookings/lookup/route");
     availability: typeof import("@/app/api/availability/route");
     login: typeof import("@/app/api/auth/login/route");
     settings: typeof import("@/app/api/admin/settings/route");
@@ -79,7 +78,6 @@ describe("booking flow through the API routes", () => {
       confirm: await import("@/app/api/bookings/[id]/confirm/route"),
       cancel: await import("@/app/api/bookings/[id]/cancel/route"),
       one: await import("@/app/api/bookings/[id]/route"),
-      lookup: await import("@/app/api/bookings/lookup/route"),
       availability: await import("@/app/api/availability/route"),
       login: await import("@/app/api/auth/login/route"),
       settings: await import("@/app/api/admin/settings/route"),
@@ -277,11 +275,8 @@ describe("booking flow through the API routes", () => {
     expect(((await approved.json()) as BookingDto).status).toBe("confirmed");
     expect(await slotState(20)).toBe("booked");
 
-    // The customer sees the new status: on this device by id + code, elsewhere by phone + code.
+    // The customer sees the new status on the device that booked (id + code).
     expect(booking.code).toMatch(/^SC-\d{4}$/);
-    const mine = await routes.lookup.GET(req(`/api/bookings/lookup?phone=9846012345&code=${booking.code.toLowerCase().replace("-", "")}`), {});
-    expect(mine.status).toBe(200);
-    expect(((await mine.json()) as BookingDto[]).map((item) => item.status)).toEqual(["confirmed"]);
     const onDevice = await routes.one.GET(req(`/api/bookings/${booking.id}`, { headers: { "x-booking-code": booking.code } }), params({ id: booking.id }));
     expect(((await onDevice.json()) as BookingDto).status).toBe("confirmed");
 
@@ -326,7 +321,7 @@ describe("booking flow through the API routes", () => {
     );
   });
 
-  it("finds a booking only when the phone and the code both match", async () => {
+  it("shows a booking only to the device holding its id and code", async () => {
     const created = await routes.bookings.POST(
       req("/api/bookings", {
         method: "POST",
@@ -337,17 +332,10 @@ describe("booking flow through the API routes", () => {
     const { id, code } = ((await created.json()) as { booking: BookingDto }).booking;
     const otherCode = code === "SC-1000" ? "SC-1001" : "SC-1000";
 
-    const both = await routes.lookup.GET(req(`/api/bookings/lookup?phone=9447000001&code=${code}`), {});
-    expect(((await both.json()) as BookingDto[]).map((item) => item.id)).toEqual([id]);
-    const wrongCode = await routes.lookup.GET(req(`/api/bookings/lookup?phone=9447000001&code=${otherCode}`), {});
-    expect(await wrongCode.json()).toEqual([]);
-    const wrongPhone = await routes.lookup.GET(req(`/api/bookings/lookup?phone=9447000002&code=${code}`), {});
-    expect(await wrongPhone.json()).toEqual([]);
-    const malformed = await routes.lookup.GET(req("/api/bookings/lookup?phone=9447000001&code=hello"), {});
-    expect(malformed.status).toBe(400);
-    const missing = await routes.lookup.GET(req("/api/bookings/lookup?phone=9447000001"), {});
-    expect(missing.status).toBe(400);
-
+    const byDevice = await routes.one.GET(req(`/api/bookings/${id}`, { headers: { "x-booking-code": code } }), params({ id }));
+    expect(((await byDevice.json()) as BookingDto).id).toBe(id);
+    const noCode = await routes.one.GET(req(`/api/bookings/${id}`), params({ id }));
+    expect(noCode.status).toBe(400);
     const byDeviceWrong = await routes.one.GET(req(`/api/bookings/${id}`, { headers: { "x-booking-code": otherCode } }), params({ id }));
     expect(byDeviceWrong.status).toBe(404);
   });

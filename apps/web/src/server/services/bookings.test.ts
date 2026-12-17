@@ -10,7 +10,7 @@ import {
   markAllAdminNotificationsRead,
   recordAdminBookingNotification,
 } from "./admin-notifications";
-import { bookingForCustomer, cancelBooking, confirmBooking, createBooking, lookupBookings, rejectBooking, SLOT_TAKEN_MESSAGE } from "./bookings";
+import { bookingForCustomer, cancelBooking, confirmBooking, createBooking, rejectBooking, SLOT_TAKEN_MESSAGE } from "./bookings";
 import { clearSettingsCache, getSettings, updateSettings } from "./settings";
 
 describe("bookings service (double-booking protection)", () => {
@@ -226,13 +226,10 @@ describe("bookings service (double-booking protection)", () => {
     await expectHttpError(createBooking({ ...request(20), businessDate: addDays(tomorrow, 5) }, "online"), 400);
   });
 
-  it("gives every booking a code and finds it only by phone AND code", async () => {
+  it("gives every booking a code and shows it only with that code", async () => {
     const booking = await createBooking(request(23), "online");
     expect(booking.code).toMatch(/^SC-\d{4}$/);
-    await expect(lookupBookings(booking.customerPhone, booking.code)).resolves.toMatchObject([{ id: booking.id }]);
     const otherCode = booking.code === "SC-1000" ? "SC-1001" : "SC-1000";
-    await expect(lookupBookings(booking.customerPhone, otherCode)).resolves.toEqual([]);
-    await expect(lookupBookings("9000000000", booking.code)).resolves.toEqual([]);
     await expect(bookingForCustomer(booking.id, booking.code)).resolves.toMatchObject({ id: booking.id });
     await expectHttpError(bookingForCustomer(booking.id, otherCode), 404);
   });

@@ -145,7 +145,7 @@ function ContactRow() {
     : [];
 
   return (
-    <motion.nav variants={revealGroup(0.07, 0.55)} aria-label="Contact" className="mx-auto flex w-full max-w-6xl shrink-0 items-center justify-center gap-3 px-4 pt-[clamp(0.4rem,1.2vh,0.75rem)] pb-[calc(env(safe-area-inset-bottom,0px)+clamp(0.5rem,1.4vh,0.9rem))] empty:pt-0 lg:justify-end lg:px-6">
+    <motion.nav variants={revealGroup(0.07, 0.55)} aria-label="Contact" className="mx-auto flex w-full max-w-6xl shrink-0 items-center justify-center gap-3 px-4 pt-[clamp(0.4rem,1.2vh,0.75rem)] pb-[clamp(0.25rem,0.8vh,0.5rem)] empty:pt-0 lg:justify-end lg:px-6">
       {links.map(({ href, label, Icon, external }) => (
         <motion.a
           key={label}

@@ -35,7 +35,6 @@ import { effectiveStatus, getUnit, unitNames } from "./units";
 export const SLOT_TAKEN_MESSAGE = "Sorry, someone just booked this slot. Please pick another time.";
 /** Admins may log walk-ins and phone bookings further ahead than customers. */
 const ADMIN_BOOKING_DAYS_AHEAD = 30;
-const CUSTOMER_HISTORY_LIMIT = 20;
 const MINUTE_MS = 60_000;
 /** Razorpay's smallest charge is ₹1. */
 export const MIN_ONLINE_AMOUNT = 1;
@@ -282,12 +281,6 @@ export async function bookingForCustomer(id: string, code: string): Promise<Book
   const booking = await BookingModel.findById(id).lean<BookingRecord>().exec();
   if (!booking || booking.code !== code) throw notFound("Booking not found");
   return withName(booking);
-}
-
-/** "Find a booking": only bookings whose phone AND code both match. */
-export async function lookupBookings(phone: string, code: string): Promise<BookingDto[]> {
-  const rows = await BookingModel.find({ customerPhone: phone, code }).sort({ startsAt: -1 }).limit(CUSTOMER_HISTORY_LIMIT).lean<BookingRecord[]>().exec();
-  return withNames(rows);
 }
 
 /**

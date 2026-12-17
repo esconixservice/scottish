@@ -16,7 +16,7 @@ import {
 
 export function AdminCard({ className = "", children }: { className?: string; children: ReactNode }) {
   return (
-    <section className={`rounded-card-sm border border-felt/10 bg-white p-5 shadow-admin ${className}`}>{children}</section>
+    <section className={`min-w-0 rounded-card-sm border border-felt/10 bg-white p-5 shadow-admin ${className}`}>{children}</section>
   );
 }
 
@@ -135,11 +135,11 @@ export function PaymentBadge({ booking }: { booking: BookingDto }) {
 // ---------- Form fields ----------
 
 const FIELD =
-  "w-full rounded-2xl border border-felt/15 bg-white px-3.5 text-sm text-ink transition-colors outline-none placeholder:text-ink/35 focus:border-felt focus:ring-2 focus:ring-felt/20 aria-[invalid=true]:border-danger";
+  "w-full min-w-0 rounded-2xl border border-felt/15 bg-white px-3.5 text-sm text-ink transition-colors outline-none placeholder:text-ink/35 focus:border-felt focus:ring-2 focus:ring-felt/20 aria-[invalid=true]:border-danger";
 
 function FieldShell({ id, label, error, hint, children }: { id: string; label: string; error?: string | null; hint?: string; children: ReactNode }) {
   return (
-    <div>
+    <div className="min-w-0">
       <label htmlFor={id} className="mb-1.5 block text-xs font-bold text-ink/70">
         {label}
       </label>
@@ -228,7 +228,9 @@ export function Segmented<T extends string>({
   layoutId: string;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-full border border-felt/12 bg-white p-1 shadow-admin [scrollbar-width:none]">
+    // Wraps onto a second row on narrow screens rather than hiding options off the edge. The radius equals
+    // half the one-row height, so a single row still looks like a pill.
+    <div role="group" aria-label={label} className="inline-flex max-w-full flex-wrap gap-y-1 rounded-[1.25rem] border border-felt/12 bg-white p-1 shadow-admin">
       {options.map((option) => {
         const active = option.value === value;
         return (

@@ -11,7 +11,6 @@ import {
   getOffers,
   getPublicSettings,
   getUnitsSummary,
-  lookupBookings,
 } from "@/lib/api";
 import { LIVE_REFETCH_MS } from "@/lib/config";
 import { queryKeys } from "@/lib/query-keys";
@@ -54,16 +53,6 @@ export function useSavedBookings(saved: SavedBooking[]) {
       refetchInterval: LIVE_REFETCH_MS,
       retry: (failures: number, error: Error) => !(error instanceof ApiError && error.status === 404) && failures < 2,
     })),
-  });
-}
-
-/** "Find a booking" results; runs once a valid phone and code are submitted. */
-export function useBookingLookup(query: { phone: string; code: string } | null) {
-  return useQuery({
-    queryKey: queryKeys.bookingLookup(query?.phone ?? "", query?.code ?? ""),
-    queryFn: () => lookupBookings(query?.phone ?? "", query?.code ?? ""),
-    enabled: query !== null,
-    refetchInterval: LIVE_REFETCH_MS,
   });
 }
 
