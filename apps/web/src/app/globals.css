@@ -199,6 +199,31 @@ body:has([data-admin-root]) {
   color-scheme: light;
 }
 
+/*
+ * Admin and site on phones. Grid items default to min-width: auto, so one wide child
+ * (a long URL, or Safari's date and time fields, which refuse to shrink)
+ * widens its whole column and pushes every card in it off the screen. Let
+ * them shrink instead; their content wraps or truncates.
+ */
+[data-admin-root] :where(.grid) > *,
+[data-site-frame] :where(.grid) > * {
+  min-width: 0;
+}
+
+/* iOS Safari draws date and time fields as native pills with a fixed minimum width: make them fill their column like the other fields. */
+@supports (-webkit-touch-callout: none) {
+  [data-admin-root] :where(input[type="date"], input[type="time"], input[type="datetime-local"]) {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+}
+[data-admin-root] ::-webkit-date-and-time-value {
+  text-align: left;
+}
+
 /* ---------- Surfaces ---------- */
 
 /* Hero backdrop: snooker-hall dark with a lamp glow from above. */

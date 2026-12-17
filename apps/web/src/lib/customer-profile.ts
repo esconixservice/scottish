@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-/** Name and phone remembered on this device to prefill booking forms and the My booking lookup. */
+/** Name and phone remembered on this device to prefill the booking form. */
 export interface CustomerProfile {
   name: string;
   phone: string;

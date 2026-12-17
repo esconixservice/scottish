@@ -97,7 +97,6 @@ function WalkInForm({ onDone }: { onDone: () => void }) {
         }}
         options={[
           { value: "snooker", label: "Snooker" },
-          { value: "snooker", label: "Snooker" },
           { value: "pool", label: "Pool" },
           { value: "ps5", label: "PS5" },
         ]}

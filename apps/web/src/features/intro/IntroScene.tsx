@@ -442,8 +442,8 @@ function Lamps({ colors, compact }: { colors: ThemeColors; compact: boolean }) {
 /**
  * The club behind the table, after the real hall: an oak-panelled wall under a
  * dark bulkhead, beige downlights projecting soft pools of light down the
- * panels, the Scottish logo mounted on the wall as the club's sign, two
- * triangle racks and a cue rack either side. The lighting on the wall and the
+ * panels, the Scottish logo mounted on the wall as the club's sign, and a
+ * cue rack either side. The wall is kept dark so the sign stands out. The lighting on the wall and the
  * sign is painted into their textures (no extra lights), and the room ignores
  * the fog so it stays readable at that distance.
  */
@@ -492,10 +492,11 @@ function makeWallTexture(): THREE.CanvasTexture {
 
   // The room is dim: darken everything, most towards the floor.
   const shade = context.createLinearGradient(0, 0, 0, height);
-  shade.addColorStop(0, "rgba(8, 6, 6, 0.35)");
-  shade.addColorStop(toY(0) / height, "rgba(8, 6, 6, 0.6)");
-  shade.addColorStop(toY(-6) / height, "rgba(8, 6, 6, 0.78)");
-  shade.addColorStop(1, "rgba(8, 6, 6, 0.9)");
+  // Kept dark so the sign stands out against it.
+  shade.addColorStop(0, "rgba(8, 6, 6, 0.6)");
+  shade.addColorStop(toY(0) / height, "rgba(8, 6, 6, 0.78)");
+  shade.addColorStop(toY(-6) / height, "rgba(8, 6, 6, 0.88)");
+  shade.addColorStop(1, "rgba(8, 6, 6, 0.94)");
   context.fillStyle = shade;
   context.fillRect(0, 0, width, height);
 
@@ -507,9 +508,9 @@ function makeWallTexture(): THREE.CanvasTexture {
     context.scale(1, 2.6);
     const radius = 4.6 * WALL_PX_PER_UNIT;
     const pool = context.createRadialGradient(0, 0, 0, 0, 0, radius);
-    pool.addColorStop(0, "rgba(240, 222, 192, 0.5)");
-    pool.addColorStop(0.3, "rgba(232, 208, 172, 0.26)");
-    pool.addColorStop(0.7, "rgba(220, 190, 150, 0.07)");
+    pool.addColorStop(0, "rgba(240, 222, 192, 0.34)");
+    pool.addColorStop(0.3, "rgba(232, 208, 172, 0.15)");
+    pool.addColorStop(0.7, "rgba(220, 190, 150, 0.04)");
     pool.addColorStop(1, "rgba(220, 190, 150, 0)");
     context.fillStyle = pool;
     context.fillRect(-radius, -radius, radius * 2, radius * 2);
@@ -630,16 +631,6 @@ function CueRack({ x, colors }: { x: number; colors: ThemeColors }) {
   );
 }
 
-/** A wooden triangle rack hanging point up on a peg. */
-function TriangleRack({ x, y, colors }: { x: number; y: number; colors: ThemeColors }) {
-  return (
-    <mesh position={[x, y, WALL_Z + 0.3]} rotation-z={Math.PI / 2}>
-      <ringGeometry args={[0.95, 1.35, 3]} />
-      <meshStandardMaterial color={colors.woodDark} emissive="#6a3a1c" emissiveIntensity={0.9} roughness={0.5} fog={false} />
-    </mesh>
-  );
-}
-
 function Room({ colors, logo }: { colors: ThemeColors; logo: HTMLImageElement | null }) {
   const wall = useMemo(() => makeWallTexture(), []);
   useEffect(() => () => wall.dispose(), [wall]);
@@ -667,9 +658,7 @@ function Room({ colors, logo }: { colors: ThemeColors; logo: HTMLImageElement | 
         </mesh>
       ))}
       {logo && <Sign logo={logo} />}
-      {/* Racks and cues either side of the logo, clear of it on phones and desktops. */}
-      <TriangleRack x={14} y={5.4} colors={colors} />
-      <TriangleRack x={14} y={1.9} colors={colors} />
+      {/* A cue rack either side of the sign, clear of it on phones and desktops. */}
       <CueRack x={19.5} colors={colors} />
       <CueRack x={-19.5} colors={colors} />
     </>

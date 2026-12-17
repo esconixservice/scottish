@@ -4,7 +4,7 @@ import { formatHour, formatInr, type GameDto, type UnitType } from "@scottish/sh
 import { ArrowRight, CalendarX2, WifiOff } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { GameIcon } from "@/components/icons/GameIcon";
+import { GameArt } from "@/components/icons/GameArt";
 import { Reveal } from "@/components/motion/Reveal";
 import { PillButton } from "@/components/PillButton";
 import { BackLink } from "@/components/site/BackLink";
@@ -112,9 +112,7 @@ function GameCard({ game }: { game: GameDto }) {
       <div aria-hidden className="absolute inset-0 -z-10 hidden bg-[linear-gradient(to_top,color-mix(in_srgb,var(--black)_85%,transparent),transparent_65%)] md:block" />
 
       <div className="flex w-full items-center gap-4 p-4 md:flex-col md:items-start md:justify-between md:p-6">
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl border border-text/15 bg-ink/45 text-text backdrop-blur-sm md:size-14">
-          <GameIcon type={game.slug} aria-hidden className="size-6 md:size-7" />
-        </span>
+        <GameArt type={game.slug} className="size-12 md:size-14" />
 
         <div className="min-w-0 flex-1 [text-shadow:0_1px_3px_var(--black)] md:w-full md:flex-none">
           <div className="flex items-baseline justify-between gap-3">

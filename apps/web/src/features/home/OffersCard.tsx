@@ -2,7 +2,8 @@
 
 import { formatShortDate, istParts, type PublicOfferDto, UNIT_TYPE_LABELS } from "@scottish/shared";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Clock } from "lucide-react";
+import { BadgePercent, Clock } from "lucide-react";
+import Image from "next/image";
 import { useEffect, useState } from "react";
 import { float, riseItem } from "@/components/motion/Reveal";
 import { useOffers } from "@/hooks/use-live-data";
@@ -51,12 +52,12 @@ export function OffersCard({ className = "" }: { className?: string }) {
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
     >
-      {/* Heading like the Membership card's: a small label and a display line, fixed while the offers rotate below. */}
+      {/* Heading like the Membership card's, fixed while the offers rotate below. */}
       <div className="shrink-0 px-[clamp(0.85rem,2.2vh,1.4rem)] pt-[clamp(0.85rem,2.2vh,1.4rem)]">
-        <h2 id="offers-title" className="text-[clamp(0.66rem,1.5vh,0.78rem)] font-bold tracking-[0.28em] text-text/75">
-          OFFERS
+        <h2 id="offers-title" className="flex items-center gap-2 font-display text-[clamp(1.3rem,min(3.5vh,6.2vw),1.9rem)] leading-tight font-semibold text-text">
+          Offers
+          <BadgePercent aria-hidden strokeWidth={2.2} className="size-[0.85em] shrink-0 text-yellow" />
         </h2>
-        <p className="mt-0.5 truncate font-display text-[clamp(1.1rem,min(3.1vh,5.4vw),1.7rem)] leading-tight font-semibold text-text">Deals running now</p>
       </div>
       <span aria-hidden className="absolute -right-16 -bottom-16 -z-10 size-48 rounded-full bg-felt/55 blur-3xl" />
 
@@ -160,20 +161,13 @@ function OfferSlide({ offer }: { offer: PublicOfferDto }) {
   );
 }
 
-const BALL_SHINE =
-  "after:absolute after:inset-0 after:rounded-full after:bg-[radial-gradient(circle_at_32%_28%,color-mix(in_srgb,var(--white)_70%,transparent),transparent_42%)] after:content-['']";
-
-/** Red, black 8 and yellow balls drawn with CSS, used when an offer has no image. */
+/** A racked set of pool balls, cut out of the photo: shown when an offer has no image of its own. */
 function BallCluster({ className = "" }: { className?: string }) {
   return (
-    <div aria-hidden className={`relative shrink-0 self-center ${className}`}>
-      <div className="relative aspect-square w-full">
-        <motion.span {...float(5, 3.8)} className={`absolute top-[8%] left-[4%] size-[46%] rounded-full bg-ball-red shadow-[0_10px_18px_-6px_var(--black)] ${BALL_SHINE}`} />
-        <motion.span {...float(4, 4.6, 0.4)} className={`absolute top-[34%] left-[38%] flex size-[56%] items-center justify-center rounded-full bg-ink shadow-[0_12px_22px_-6px_var(--black)] ring-1 ring-text/15 ${BALL_SHINE}`}>
-          <span className="flex size-[44%] items-center justify-center rounded-full bg-white font-sans text-[clamp(0.7rem,2.2vh,1.1rem)] font-black text-ink">8</span>
-        </motion.span>
-        <motion.span {...float(6, 3.4, 0.9)} className={`absolute top-[2%] left-[52%] size-[38%] rounded-full bg-yellow shadow-[0_10px_18px_-6px_var(--black)] ${BALL_SHINE}`} />
+    <motion.div {...float(4, 4.6)} aria-hidden className={`relative shrink-0 self-center ${className}`}>
+      <div className="relative aspect-[551/480] w-full">
+        <Image src="/images/offers/rack-only.webp" alt="" fill sizes="(min-width: 768px) 10rem, 34vw" className="object-contain drop-shadow-[0_12px_18px_var(--black)]" />
       </div>
-    </div>
+    </motion.div>
   );
 }

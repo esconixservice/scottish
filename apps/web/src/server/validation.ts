@@ -79,7 +79,6 @@ export const bookingCodeSchema = z
   .transform(normalizeBookingCode)
   .refine((value) => BOOKING_CODE_PATTERN.test(value), { error: "Enter the booking code, like SC-4821" });
 
-export const bookingLookupQuerySchema = z.strictObject({ phone, code: bookingCodeSchema });
 
 export const rejectBookingSchema = z.strictObject({
   reason: z.string().transform(sanitizeText).pipe(z.string().max(REASON_MAX)).optional(),

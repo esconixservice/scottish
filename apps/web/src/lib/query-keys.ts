@@ -7,9 +7,8 @@ export const queryKeys = {
   availabilityAll: ["availability"] as const,
   availability: (type: UnitType, date: IsoDate) => ["availability", type, date] as const,
   booking: (id: string) => ["bookings", "one", id] as const,
-  /** Every customer-side booking query (single bookings and lookups). */
+  /** Every customer-side booking query (single bookings). */
   customerBookingsAll: ["bookings"] as const,
-  bookingLookup: (phone: string, code: string) => ["bookings", "lookup", phone, code] as const,
   publicSettings: ["settings", "public"] as const,
   membership: ["content", "membership"] as const,
   offers: ["content", "offers"] as const,

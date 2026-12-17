@@ -132,10 +132,10 @@ export function BookingsScreen() {
               { value: "ps5", label: "PS5" },
             ]}
           />
-          <div className="w-36">
+          <div className="w-[calc(50%-0.375rem)] sm:w-36">
             <Field label="From" type="date" value={from} onChange={(event) => resetPage(setFrom)(event.target.value)} />
           </div>
-          <div className="w-36">
+          <div className="w-[calc(50%-0.375rem)] sm:w-36">
             <Field label="To" type="date" value={to} min={from || undefined} onChange={(event) => resetPage(setTo)(event.target.value)} />
           </div>
           <div className="relative min-w-52 flex-1">

@@ -76,7 +76,7 @@ export function SlotsScreen() {
       <div className="grid gap-4 xl:grid-cols-[1fr_300px]">
         <AdminCard>
           <div className="flex flex-wrap items-end gap-3">
-            <div className="w-44">
+            <div className="w-full sm:w-44">
               <Field label="Date" type="date" value={date ?? ""} onChange={(event) => event.target.value && setPickedDate(event.target.value)} />
             </div>
             <Segmented
@@ -89,12 +89,11 @@ export function SlotsScreen() {
               }}
               options={[
                 { value: "snooker", label: "Snooker" },
-                { value: "snooker", label: "Snooker" },
                 { value: "pool", label: "Pool" },
                 { value: "ps5", label: "PS5" },
               ]}
             />
-            <div className="w-44">
+            <div className="w-full sm:w-44">
               <SelectField label="Unit" value={active?.unit.id ?? ""} onChange={(event) => setUnitId(event.target.value)} disabled={units.length === 0}>
                 {units.map((entry) => (
                   <option key={entry.unit.id} value={entry.unit.id}>
@@ -107,7 +106,7 @@ export function SlotsScreen() {
 
           <div className="mt-6">
             {availability.isPending || blocked.isPending ? (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
                 {Array.from({ length: 12 }, (_, index) => (
                   <Skeleton key={index} className="h-20" />
                 ))}
@@ -119,7 +118,7 @@ export function SlotsScreen() {
             ) : !active ? (
               <p className="text-sm text-ink/60">No active units of this type.</p>
             ) : (
-              <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6" aria-label={`Half-hour slots for ${active.unit.name}`}>
+              <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6" aria-label={`Half-hour slots for ${active.unit.name}`}>
                 {active.slots.map((slot, index) => {
                   const block = blockedByHour.get(slot.startHour);
                   const state: SlotState | "blocked" = block && slot.state !== "past" ? "blocked" : slot.state;
@@ -136,9 +135,9 @@ export function SlotsScreen() {
                         disabled={!clickable}
                         onClick={() => setEditing(block ? { kind: "blocked", blocked: block } : { kind: "block", slot })}
                         aria-label={`${formatSlotRange(slot.startHour, SLOT_STEP_HOURS)}: ${CELL_LABEL[state]}${block ? `, ${block.reason}` : ""}`}
-                        className={`flex h-20 w-full flex-col items-start justify-between rounded-2xl border p-3 text-left transition-[box-shadow,border-color,background-color,transform] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-felt active:scale-[0.97] disabled:cursor-default disabled:active:scale-100 ${CELL_STYLE[state]}`}
+                        className={`flex h-16 w-full flex-col items-start justify-between rounded-2xl border p-2.5 text-left sm:h-20 sm:p-3 transition-[box-shadow,border-color,background-color,transform] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-felt active:scale-[0.97] disabled:cursor-default disabled:active:scale-100 ${CELL_STYLE[state]}`}
                       >
-                        <span className="text-sm font-extrabold">{formatHour(slot.startHour)}</span>
+                        <span className="text-[13px] font-extrabold whitespace-nowrap sm:text-sm">{formatHour(slot.startHour)}</span>
                         <span className="w-full truncate text-[11px] font-semibold opacity-80">{block ? block.reason : CELL_LABEL[state]}</span>
                       </button>
                     </motion.li>
